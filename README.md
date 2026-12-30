@@ -98,6 +98,8 @@ Echo Music delivers a seamless, premium listening experience by leveraging YouTu
 
 > **Shadowing Practice — Learn English Through Songs (New!)** — Turn English (and mixed-language) songs with synced lyrics into a calm, interactive listening tutor right from the player bar. Loop lines through **Listen → Understand → optional Speak → Double Replay** with downloadable offline **Piper / Kokoro-82M** neural voices, instant explanations, opt-in Deep Fetch, and screen-off volume-key navigation.
 
+> **Floating Lyrics — Always-on-Top Overlay (New!)** — Keep synced lyrics (or active **Shadowing** sentences, phase badges, meanings, and progress) floating cleanly above other apps when Echo Music is minimized. Features **Liquid Glass** visuals tinted to the song theme, **Fluid Water / Bouncy Rubber** drag physics, `1–5` configurable lines, centered lyric-sentence seek controls, touch pass-through lock, a player-bar toggle, and a **Windows 11** desktop companion over Echo Connect. See [`FLOATING_LYRICS_ARCHITECTURE.md`](FLOATING_LYRICS_ARCHITECTURE.md).
+
 > **Music DNA (New!)** — Instantly uncover the backstory of any track. Echo Music queries Genius for deep track annotations, and intelligently falls back to Wikipedia API extracts for regional or obscure tracks where crowd-sourced meanings are missing.
 
 <details>
@@ -460,6 +462,7 @@ Echo Music stands on the shoulders of several excellent open-source projects. Si
 | **[Mixxx](https://github.com/mixxxdj/mixxx)**                                                                             | Mix (Beta): design of the three-band DJ equalizer |
 | **[Beat This!](https://github.com/CPJKU/beat_this)**                                                                      | Mix (Beta): beat and bar detection |
 | **[Silero VAD](https://github.com/snakers4/silero-vad)**                                                                  | Mix (Beta): voice detection |
+| **[LyriMuse](https://github.com/yudaotor/lyrimuse)**                                                                      | Inspiration for always-on-top Floating Lyrics overlay, Dynamic-Island capsule style, click-through lock, secondary lines, word karaoke, and auto-hide behavior |
 
 ---
 

@@ -255,8 +255,8 @@ class FloatingLyricsOverlayView(
         max = 1000
         visibility = View.GONE
         layoutParams =
-          LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(3)).apply {
-            topMargin = dp(6)
+          LayoutParams(LayoutParams.MATCH_PARENT, dp(3)).apply {
+            gravity = Gravity.BOTTOM
           }
         progressDrawable =
           android.graphics.drawable.LayerDrawable(
@@ -325,12 +325,12 @@ class FloatingLyricsOverlayView(
     controlsPillContainer.addView(controlsRow)
 
     cardContainer.addView(contentRow)
-    cardContainer.addView(progressBar)
     cardContainer.addView(controlsPillContainer)
 
     cardFrame.addView(glassArtBackdrop, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     cardFrame.addView(glassLayerView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     cardFrame.addView(cardContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    cardFrame.addView(progressBar)
 
     addView(cardFrame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
   }
@@ -486,14 +486,14 @@ class FloatingLyricsOverlayView(
       secondaryTextView.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
     }
 
-    // Badge
+    // Badge (compact pill with live dot so Shadowing feels unified with the Liquid Glass overlay)
     val badge = state.content.badgeText?.takeIf(String::isNotBlank)
-    if (badge != null) {
-      badgeView.text = badge
+    if (badge != null && !isCapsule) {
+      badgeView.text = "● $badge"
       badgeView.setTextColor(state.accentColor)
-      badgeDrawable.cornerRadius = dpF(8f)
-      badgeDrawable.setColor(ColorUtils.setAlphaComponent(state.accentColor, 40))
-      badgeDrawable.setStroke(dp(1), ColorUtils.setAlphaComponent(state.accentColor, 95))
+      badgeDrawable.cornerRadius = dpF(10f)
+      badgeDrawable.setColor(ColorUtils.setAlphaComponent(state.accentColor, 34))
+      badgeDrawable.setStroke(dp(1), ColorUtils.setAlphaComponent(state.accentColor, 82))
       badgeView.visibility = View.VISIBLE
     } else {
       badgeView.visibility = View.GONE

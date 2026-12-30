@@ -137,6 +137,36 @@ object FloatingLyricsManager {
   private val _isOverlayVisible = MutableStateFlow(false)
   val isOverlayVisible: StateFlow<Boolean> = _isOverlayVisible.asStateFlow()
 
+  data class LiveSnapshot(
+    val content: FloatingLyricsContent,
+    val trackId: String,
+    val trackTitle: String,
+    val trackArtist: String,
+    val isPlaying: Boolean,
+    val isShadowing: Boolean,
+    val locked: Boolean,
+    val visible: Boolean,
+    val bgColor: Int,
+    val textColor: Int,
+    val accentColor: Int,
+    val lineCount: Int,
+    val bgOpacity: Float,
+    val cornerRadiusDp: Float,
+    val liquidGlassEnabled: Boolean,
+    val glassBlurRadiusDp: Float,
+    val glassTintStrength: Float,
+    val glassHighlightIntensity: Float,
+    val glassChromaticAberration: Boolean,
+    val glassDepthEffect: Boolean,
+    val glassShimmer: Boolean,
+    val dragPhysics: FloatingLyricsDragPhysics,
+    val positionMs: Long,
+    val updatedAtMs: Long,
+  )
+
+  private val _liveSnapshot = MutableStateFlow<LiveSnapshot?>(null)
+  val liveSnapshot: StateFlow<LiveSnapshot?> = _liveSnapshot.asStateFlow()
+
   private val lifecycleObserver =
     object : DefaultLifecycleObserver {
       override fun onStart(owner: LifecycleOwner) {
@@ -431,18 +461,40 @@ object FloatingLyricsManager {
     lyricsHelperRef = null
     dataStoreRef = null
 
-    appContext?.let { ctx ->
-      runCatching { ctx.unregisterComponentCallbacks(componentCallbacks) }
-      FloatingLyricsNotification.cancel(ctx)
-    }
-    mainHandler.post {
-      runCatching { ProcessLifecycleOwner.get().lifecycle.removeObserver(lifecycleObserver) }
-      removeOverlayView()
-    }
+    val ctxToClear = appContext
+    val wmToRemove = windowManager
+    val viewToRemove = overlayView
+    val wasAttached = isViewAttached
+
     appContext = null
     windowManager = null
+    overlayView = null
+    layoutParams = null
+    isViewAttached = false
     currentArtBitmap = null
+    currentMetadata = null
+    forceShowWhilePaused = false
+    lastRenderedNotificationKey = ""
     _isOverlayVisible.value = false
+    _liveSnapshot.value = null
+
+    if (ctxToClear != null) {
+      runCatching { ctxToClear.unregisterComponentCallbacks(componentCallbacks) }
+      FloatingLyricsNotification.cancel(ctxToClear)
+    }
+
+    val cleanupUi = Runnable {
+      runCatching { ProcessLifecycleOwner.get().lifecycle.removeObserver(lifecycleObserver) }
+      if (wasAttached && wmToRemove != null && viewToRemove != null) {
+        runCatching { wmToRemove.removeViewImmediate(viewToRemove) }
+          .onFailure { runCatching { wmToRemove.removeView(viewToRemove) } }
+      }
+    }
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      cleanupUi.run()
+    } else {
+      mainHandler.post(cleanupUi)
+    }
   }
 
   fun resetPosition(context: Context) {
@@ -717,6 +769,37 @@ object FloatingLyricsManager {
       FloatingLyricsNotification.cancel(ctx)
     }
 
+    val (bgColor, textColor, accentColor) = resolveColors()
+    val effectivePlaying =
+      if (shadowingActive) !ShadowingSessionManager.state.value.isPaused else isPlaying
+    _liveSnapshot.value =
+      LiveSnapshot(
+        content = content,
+        trackId = currentMetadata?.id.orEmpty(),
+        trackTitle = currentMetadata?.title.orEmpty(),
+        trackArtist = currentMetadata?.artists?.joinToString(", ") { it.name }.orEmpty(),
+        isPlaying = effectivePlaying,
+        isShadowing = shadowingActive,
+        locked = config.locked,
+        visible = visible,
+        bgColor = bgColor,
+        textColor = textColor,
+        accentColor = accentColor,
+        lineCount = config.lineCount,
+        bgOpacity = config.bgOpacity,
+        cornerRadiusDp = config.cornerRadiusDp,
+        liquidGlassEnabled = config.liquidGlassEnabled,
+        glassBlurRadiusDp = config.glassBlurRadiusDp,
+        glassTintStrength = config.glassTintStrength,
+        glassHighlightIntensity = config.glassHighlightIntensity,
+        glassChromaticAberration = config.glassChromaticAberration,
+        glassDepthEffect = config.glassDepthEffect,
+        glassShimmer = config.glassShimmer,
+        dragPhysics = config.dragPhysics,
+        positionMs = playerRef?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+        updatedAtMs = System.currentTimeMillis(),
+      )
+
     if (!visible) {
       removeOverlayView()
       updateTicker(
@@ -735,7 +818,6 @@ object FloatingLyricsManager {
     }
 
     ensureOverlayViewAttached()
-    val (bgColor, textColor, accentColor) = resolveColors()
     val secondaryColor = ColorUtils.setAlphaComponent(textColor, 204)
     overlayView?.setAlbumArt(currentArtBitmap)
     overlayView?.render(
@@ -743,7 +825,7 @@ object FloatingLyricsManager {
         content = content,
         trackTitle = currentMetadata?.title.orEmpty(),
         trackArtist = currentMetadata?.artists?.joinToString(", ") { it.name }.orEmpty(),
-        isPlaying = if (shadowingActive) !ShadowingSessionManager.state.value.isPaused else isPlaying,
+        isPlaying = effectivePlaying,
         accentColor = accentColor,
         backgroundColor = bgColor,
         textColor = textColor,
@@ -1041,6 +1123,64 @@ object FloatingLyricsManager {
           evaluateAndRender()
         }
       }
+  }
+
+  /**
+   * Computes a fresh live snapshot on demand for Echo Connect (`/v1/floating-lyrics`) so the
+   * Windows 11 desktop companion stays synced even when the phone's own overlay is hidden.
+   */
+  fun buildFreshSnapshot(): LiveSnapshot? {
+    val meta = currentMetadata ?: return _liveSnapshot.value
+    val content = resolveCurrentContent()
+    val shadowingActive = config.followShadowing && ShadowingSessionManager.isSessionActive.value
+    val (bgColor, textColor, accentColor) = resolveColors()
+    val effectivePlaying =
+      if (shadowingActive) !ShadowingSessionManager.state.value.isPaused
+      else (playerRef?.isPlaying == true)
+    return LiveSnapshot(
+      content = content,
+      trackId = meta.id,
+      trackTitle = meta.title,
+      trackArtist = meta.artists.joinToString(", ") { it.name },
+      isPlaying = effectivePlaying,
+      isShadowing = shadowingActive,
+      locked = config.locked,
+      visible = isViewAttached,
+      bgColor = bgColor,
+      textColor = textColor,
+      accentColor = accentColor,
+      lineCount = config.lineCount,
+      bgOpacity = config.bgOpacity,
+      cornerRadiusDp = config.cornerRadiusDp,
+      liquidGlassEnabled = config.liquidGlassEnabled,
+      glassBlurRadiusDp = config.glassBlurRadiusDp,
+      glassTintStrength = config.glassTintStrength,
+      glassHighlightIntensity = config.glassHighlightIntensity,
+      glassChromaticAberration = config.glassChromaticAberration,
+      glassDepthEffect = config.glassDepthEffect,
+      glassShimmer = config.glassShimmer,
+      dragPhysics = config.dragPhysics,
+      positionMs = playerRef?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+      updatedAtMs = System.currentTimeMillis(),
+    ).also { _liveSnapshot.value = it }
+  }
+
+  fun handleRemoteControl(action: String) {
+    val ctx = appContext
+    when (action) {
+      "prev_line" -> seekLyricSentence(-1)
+      "next_line" -> seekLyricSentence(+1)
+      "play_pause" -> {
+        if (ShadowingSessionManager.isSessionActive.value) {
+          ShadowingSessionManager.togglePlayPause()
+        } else {
+          val p = playerRef ?: return
+          if (p.isPlaying) p.pause() else p.play()
+        }
+      }
+      "toggle_lock" -> if (ctx != null) handleNotificationAction(ctx, FloatingLyricsNotification.ACTION_TOGGLE_LOCK)
+      "toggle_visible" -> if (ctx != null) handleNotificationAction(ctx, FloatingLyricsNotification.ACTION_TOGGLE_VISIBLE)
+    }
   }
 
   private fun dpToPx(context: Context, dp: Int): Int =

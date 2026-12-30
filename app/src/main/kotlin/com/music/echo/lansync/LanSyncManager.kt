@@ -968,6 +968,23 @@ class LanSyncManager private constructor(private val appContext: Context) {
               applyIncomingSyncBundle(incoming)
               buildLocalSyncBundle().toString()
             }
+            method == "GET" && path == "/v1/floating-lyrics" -> {
+              val snapshot =
+                withContext(Dispatchers.Main) {
+                  echo.music.iad1tya.floatinglyrics.FloatingLyricsManager.buildFreshSnapshot()
+                }
+              floatingLyricsSnapshotToJson(snapshot).toString()
+            }
+            method == "POST" && path == "/v1/floating-lyrics/control" -> {
+              val obj = if (bodyStr.isBlank()) JSONObject() else JSONObject(bodyStr)
+              val action = obj.optString("action")
+              val snapshot =
+                withContext(Dispatchers.Main) {
+                  echo.music.iad1tya.floatinglyrics.FloatingLyricsManager.handleRemoteControl(action)
+                  echo.music.iad1tya.floatinglyrics.FloatingLyricsManager.buildFreshSnapshot()
+                }
+              floatingLyricsSnapshotToJson(snapshot).put("ok", true).toString()
+            }
             else -> {
               writeHttpResponse(sock, 404, "Not Found", """{"error":"not found"}""")
               return
@@ -1693,6 +1710,54 @@ class LanSyncManager private constructor(private val appContext: Context) {
         episodesStatus = "${localEpisodes().size} episodes synced",
       )
     appendSyncLog("Synced with ${obj.optString("senderName").ifBlank { "Desktop" }}")
+  }
+
+  private fun floatingLyricsSnapshotToJson(
+    snapshot: echo.music.iad1tya.floatinglyrics.FloatingLyricsManager.LiveSnapshot?,
+  ): JSONObject {
+    if (snapshot == null) {
+      return JSONObject().put("hasData", false)
+    }
+    return JSONObject().apply {
+      put("hasData", true)
+      put("trackId", snapshot.trackId)
+      put("trackTitle", snapshot.trackTitle)
+      put("trackArtist", snapshot.trackArtist)
+      put("primaryText", snapshot.content.primaryText)
+      put("secondaryText", snapshot.content.secondaryText ?: JSONObject.NULL)
+      put(
+        "extraLinesBefore",
+        JSONArray().apply { snapshot.content.extraLinesBefore.forEach { put(it) } },
+      )
+      put(
+        "extraLinesAfter",
+        JSONArray().apply { snapshot.content.extraLinesAfter.forEach { put(it) } },
+      )
+      put("badgeText", snapshot.content.badgeText ?: JSONObject.NULL)
+      put("progressFraction", snapshot.content.progressFraction?.toDouble() ?: JSONObject.NULL)
+      put("isPlaying", snapshot.isPlaying)
+      put("isShadowing", snapshot.isShadowing)
+      put("hasLyrics", snapshot.content.hasLyrics)
+      put("isInstrumental", snapshot.content.isInstrumental)
+      put("locked", snapshot.locked)
+      put("visible", snapshot.visible)
+      put("lineCount", snapshot.lineCount)
+      put("bgColor", snapshot.bgColor.toLong() and 0xFFFFFFFFL)
+      put("textColor", snapshot.textColor.toLong() and 0xFFFFFFFFL)
+      put("accentColor", snapshot.accentColor.toLong() and 0xFFFFFFFFL)
+      put("bgOpacity", snapshot.bgOpacity.toDouble())
+      put("cornerRadiusDp", snapshot.cornerRadiusDp.toDouble())
+      put("liquidGlassEnabled", snapshot.liquidGlassEnabled)
+      put("glassBlurRadiusDp", snapshot.glassBlurRadiusDp.toDouble())
+      put("glassTintStrength", snapshot.glassTintStrength.toDouble())
+      put("glassHighlightIntensity", snapshot.glassHighlightIntensity.toDouble())
+      put("glassChromaticAberration", snapshot.glassChromaticAberration)
+      put("glassDepthEffect", snapshot.glassDepthEffect)
+      put("glassShimmer", snapshot.glassShimmer)
+      put("dragPhysics", snapshot.dragPhysics.name)
+      put("positionMs", snapshot.positionMs)
+      put("updatedAtMs", snapshot.updatedAtMs)
+    }
   }
 
   private fun appendSyncLog(message: String) {

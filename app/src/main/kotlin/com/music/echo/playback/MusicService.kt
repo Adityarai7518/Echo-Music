@@ -6613,6 +6613,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     stopForeground(STOP_FOREGROUND_REMOVE)
     getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
 
+    echo.music.iad1tya.floatinglyrics.FloatingLyricsManager.detach()
     releaseMediaSessionSafely()
     stopSelf()
   }

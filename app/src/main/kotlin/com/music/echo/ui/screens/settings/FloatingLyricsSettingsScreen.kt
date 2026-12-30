@@ -1068,6 +1068,8 @@ private fun FloatingLyricsPreviewCard(
 ) {
   val isMinimal = style == FloatingLyricsStyle.MINIMAL_TEXT
   val isCapsule = style == FloatingLyricsStyle.CAPSULE
+  var previewShadowing by rememberSaveable(followShadowing) { mutableStateOf(false) }
+  val showShadowingState = followShadowing && previewShadowing
 
   val baseBg =
     when (colorMode) {
@@ -1121,143 +1123,187 @@ private fun FloatingLyricsPreviewCard(
             colors = listOf(Color(0xFF283048), Color(0xFF5A4058), Color(0xFF1F2430)),
           ),
         )
-        .padding(horizontal = 16.dp, vertical = 22.dp),
+        .padding(horizontal = 16.dp, vertical = 18.dp),
     contentAlignment = Alignment.Center,
   ) {
     Column(
-      modifier =
-        Modifier.fillMaxWidth()
-          .then(
-            if (isMinimal) Modifier
-            else
-              Modifier.clip(shape)
-                .background(
-                  if (liquidGlassEnabled) {
-                    Brush.verticalGradient(
-                      colors = listOf(
-                        blendedBg.copy(alpha = (bgOpacity * 0.92f).coerceIn(0f, 1f)),
-                        blendedBg.copy(alpha = (bgOpacity * 0.72f).coerceIn(0f, 1f)),
-                        Color.Black.copy(alpha = (bgOpacity * 0.85f).coerceIn(0f, 1f)),
-                      ),
-                    )
-                  } else {
-                    Brush.verticalGradient(listOf(baseBg.copy(alpha = bgOpacity), baseBg.copy(alpha = bgOpacity)))
-                  },
-                )
-                .border(
-                  width = if (liquidGlassEnabled) 1.3.dp else 1.dp,
-                  brush =
-                    if (liquidGlassEnabled && glassChromatic) {
-                      Brush.linearGradient(
-                        listOf(
-                          Color(0xFF7BE3FF).copy(alpha = 0.55f * glassHighlight),
-                          Color.White.copy(alpha = 0.35f * glassHighlight),
-                          Color(0xFFFF9EC7).copy(alpha = 0.45f * glassHighlight),
-                        ),
-                      )
-                    } else {
-                      Brush.linearGradient(
-                        listOf(
-                          Color.White.copy(alpha = 0.45f * if (liquidGlassEnabled) glassHighlight else 0.3f),
-                          Color.White.copy(alpha = 0.14f),
-                        ),
-                      )
-                    },
-                  shape = shape,
-                )
-                .padding(horizontal = if (isCapsule) 14.dp else 13.dp, vertical = if (isCapsule) 8.dp else 10.dp),
-          ),
+      modifier = Modifier.fillMaxWidth(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (showAlbumArt && !isMinimal) {
-          Box(
-            modifier =
-              Modifier.size(if (isCapsule) 28.dp else 38.dp)
-                .clip(if (isCapsule) CircleShape else RoundedCornerShape(9.dp))
-                .background(Brush.linearGradient(listOf(accentColor, baseBg))),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-          }
-        }
-        Column(modifier = Modifier.weight(1f), horizontalAlignment = alignment) {
-          if (followShadowing && showShadowingPhase) {
-            Surface(color = accentColor.copy(alpha = 0.18f), shape = RoundedCornerShape(8.dp)) {
+      if (followShadowing) {
+        Row(
+          modifier =
+            Modifier.clip(RoundedCornerShape(14.dp))
+              .background(Color.Black.copy(alpha = 0.28f))
+              .padding(2.dp),
+          horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          listOf(false to "Normal", true to "Shadowing").forEach { (isShadow, label) ->
+            val selected = previewShadowing == isShadow
+            Box(
+              modifier =
+                Modifier.clip(RoundedCornerShape(12.dp))
+                  .background(if (selected) Color.White.copy(alpha = 0.2f) else Color.Transparent)
+                  .clickable { previewShadowing = isShadow }
+                  .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
               Text(
-                text = "SLOW 0.85x",
-                color = accentColor,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                text = label,
+                color = if (selected) Color.White else Color.White.copy(alpha = 0.65f),
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
               )
             }
-            Spacer(Modifier.height(2.dp))
-          }
-          val shadow =
-            if (textShadow || isMinimal) Shadow(color = Color.Black.copy(alpha = 0.7f), offset = Offset(0f, 1.5f), blurRadius = if (isMinimal) 8f else 4f)
-            else null
-          if (lineCount >= 3) {
-            Text(
-              text = "Previous line softly faded",
-              color = textColor.copy(alpha = 0.55f),
-              fontSize = (textSizeSp - 3f).coerceAtLeast(9.5f).sp,
-              textAlign = composeAlign,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              style = MaterialTheme.typography.bodySmall.copy(shadow = shadow),
-            )
-          }
-          Text(
-            text = "I said ooh I'm drowning in the night",
-            color = if (wordKaraoke) accentColor else textColor,
-            fontSize = (if (isCapsule) (textSizeSp - 1.5f).coerceAtLeast(11f) else textSizeSp).sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = composeAlign,
-            maxLines = if (isCapsule) 1 else 2,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyMedium.copy(shadow = shadow),
-          )
-          val secondarySample =
-            when {
-              lineCount <= 1 || secondaryMode == FloatingLyricsSecondaryMode.NONE -> null
-              followShadowing && showShadowingMeaning -> "Stay hopeful through the hard times"
-              secondaryMode == FloatingLyricsSecondaryMode.TRANSLATION -> "Translated line preview"
-              secondaryMode == FloatingLyricsSecondaryMode.ROMANIZATION -> "Pronunciation preview"
-              else -> "Next synced lyric line preview"
-            }
-          if (secondarySample != null) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-              text = secondarySample,
-              color = textColor.copy(alpha = 0.78f),
-              fontSize = (textSizeSp - 2.5f).coerceAtLeast(10f).sp,
-              textAlign = composeAlign,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              style = MaterialTheme.typography.bodySmall.copy(shadow = shadow),
-            )
-          }
-          if (lineCount >= 4) {
-            Text(
-              text = "Upcoming lyric preview",
-              color = textColor.copy(alpha = 0.55f),
-              fontSize = (textSizeSp - 3f).coerceAtLeast(9.5f).sp,
-              textAlign = composeAlign,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              style = MaterialTheme.typography.bodySmall.copy(shadow = shadow),
-            )
           }
         }
       }
-      if (followShadowing && !isMinimal) {
-        Spacer(Modifier.height(6.dp))
-        LinearProgressIndicator(
-          progress = { 0.62f },
-          color = accentColor,
-          trackColor = textColor.copy(alpha = 0.18f),
-          modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
-        )
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .then(
+              if (isMinimal) Modifier
+              else
+                Modifier.clip(shape)
+                  .background(
+                    if (liquidGlassEnabled) {
+                      Brush.verticalGradient(
+                        colors = listOf(
+                          blendedBg.copy(alpha = (bgOpacity * 0.92f).coerceIn(0f, 1f)),
+                          blendedBg.copy(alpha = (bgOpacity * 0.72f).coerceIn(0f, 1f)),
+                          Color.Black.copy(alpha = (bgOpacity * 0.85f).coerceIn(0f, 1f)),
+                        ),
+                      )
+                    } else {
+                      Brush.verticalGradient(listOf(baseBg.copy(alpha = bgOpacity), baseBg.copy(alpha = bgOpacity)))
+                    },
+                  )
+                  .border(
+                    width = if (liquidGlassEnabled) 1.3.dp else 1.dp,
+                    brush =
+                      if (liquidGlassEnabled && glassChromatic) {
+                        Brush.linearGradient(
+                          listOf(
+                            Color(0xFF7BE3FF).copy(alpha = 0.55f * glassHighlight),
+                            Color.White.copy(alpha = 0.35f * glassHighlight),
+                            Color(0xFFFF9EC7).copy(alpha = 0.45f * glassHighlight),
+                          ),
+                        )
+                      } else {
+                        Brush.linearGradient(
+                          listOf(
+                            Color.White.copy(alpha = 0.45f * if (liquidGlassEnabled) glassHighlight else 0.3f),
+                            Color.White.copy(alpha = 0.14f),
+                          ),
+                        )
+                      },
+                    shape = shape,
+                  ),
+            ),
+      ) {
+        Column(
+          modifier =
+            Modifier.fillMaxWidth()
+              .then(
+                if (isMinimal) Modifier
+                else Modifier.padding(horizontal = if (isCapsule) 14.dp else 13.dp, vertical = if (isCapsule) 8.dp else 10.dp),
+              ),
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (showAlbumArt && !isMinimal) {
+              Box(
+                modifier =
+                  Modifier.size(if (isCapsule) 28.dp else 38.dp)
+                    .clip(if (isCapsule) CircleShape else RoundedCornerShape(9.dp))
+                    .background(Brush.linearGradient(listOf(accentColor, baseBg))),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+              }
+            }
+            Column(modifier = Modifier.weight(1f), horizontalAlignment = alignment) {
+              if (showShadowingState && showShadowingPhase && !isCapsule) {
+                Surface(
+                  color = accentColor.copy(alpha = 0.14f),
+                  shape = RoundedCornerShape(10.dp),
+                  border = androidx.compose.foundation.BorderStroke(1.dp, accentColor.copy(alpha = 0.32f)),
+                ) {
+                  Text(
+                    text = "● SLOW 0.85x",
+                    color = accentColor,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                  )
+                }
+                Spacer(Modifier.height(2.dp))
+              }
+              val shadow =
+                if (textShadow || isMinimal) Shadow(color = Color.Black.copy(alpha = 0.7f), offset = Offset(0f, 1.5f), blurRadius = if (isMinimal) 8f else 4f)
+                else null
+              if (lineCount >= 3) {
+                Text(
+                  text = "Previous line softly faded",
+                  color = textColor.copy(alpha = 0.55f),
+                  fontSize = (textSizeSp - 3f).coerceAtLeast(9.5f).sp,
+                  textAlign = composeAlign,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  style = MaterialTheme.typography.bodySmall.copy(shadow = shadow),
+                )
+              }
+              Text(
+                text = "I said ooh I'm drowning in the night",
+                color = if (wordKaraoke) accentColor else textColor,
+                fontSize = (if (isCapsule) (textSizeSp - 1.5f).coerceAtLeast(11f) else textSizeSp).sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = composeAlign,
+                maxLines = if (isCapsule) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium.copy(shadow = shadow),
+              )
+              val secondarySample =
+                when {
+                  lineCount <= 1 || secondaryMode == FloatingLyricsSecondaryMode.NONE -> null
+                  showShadowingState && showShadowingMeaning -> "Stay hopeful through the hard times"
+                  secondaryMode == FloatingLyricsSecondaryMode.TRANSLATION -> "Translated line preview"
+                  secondaryMode == FloatingLyricsSecondaryMode.ROMANIZATION -> "Pronunciation preview"
+                  else -> "Next synced lyric line preview"
+                }
+              if (secondarySample != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                  text = secondarySample,
+                  color = textColor.copy(alpha = 0.78f),
+                  fontSize = (textSizeSp - 2.5f).coerceAtLeast(10f).sp,
+                  textAlign = composeAlign,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  style = MaterialTheme.typography.bodySmall.copy(shadow = shadow),
+                )
+              }
+              if (lineCount >= 4) {
+                Text(
+                  text = "Upcoming lyric preview",
+                  color = textColor.copy(alpha = 0.55f),
+                  fontSize = (textSizeSp - 3f).coerceAtLeast(9.5f).sp,
+                  textAlign = composeAlign,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  style = MaterialTheme.typography.bodySmall.copy(shadow = shadow),
+                )
+              }
+            }
+          }
+        }
+        if (showShadowingState && !isMinimal) {
+          LinearProgressIndicator(
+            progress = { 0.62f },
+            color = accentColor,
+            trackColor = textColor.copy(alpha = 0.16f),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+          )
+        }
       }
     }
   }
