@@ -16,11 +16,9 @@ import echo.music.iad1tya.R
 import echo.music.iad1tya.constants.FloatingLyricsEnabledKey
 import echo.music.iad1tya.constants.FloatingLyricsLockedKey
 import echo.music.iad1tya.constants.FloatingLyricsManualVisibleKey
-import echo.music.iad1tya.utils.dataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -141,25 +139,31 @@ class FloatingLyricsActionReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val appCtx = context.applicationContext
     val action = intent.action ?: return
+
+    // Fast path: apply synchronously inside FloatingLyricsManager for instant <1ms response
+    if (FloatingLyricsManager.handleNotificationAction(appCtx, action)) {
+      return
+    }
+
+    // Fallback when MusicService is not attached yet: atomic DataStore edit without stale .first()
     val pending = goAsync()
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
       try {
-        val current = appCtx.dataStore.data.first()
-        when (action) {
-          FloatingLyricsNotification.ACTION_TOGGLE_LOCK -> {
-            val nowLocked = !(current[FloatingLyricsLockedKey] ?: false)
-            FloatingLyricsPreferences.edit(appCtx) { it[FloatingLyricsLockedKey] = nowLocked }
-          }
-          FloatingLyricsNotification.ACTION_TOGGLE_VISIBLE -> {
-            val nowVisible = !(current[FloatingLyricsManualVisibleKey] ?: true)
-            FloatingLyricsPreferences.edit(appCtx) {
-              it[FloatingLyricsManualVisibleKey] = nowVisible
+        FloatingLyricsPreferences.edit(appCtx) { prefs ->
+          when (action) {
+            FloatingLyricsNotification.ACTION_TOGGLE_LOCK -> {
+              prefs[FloatingLyricsLockedKey] = !(prefs[FloatingLyricsLockedKey] ?: false)
+            }
+            FloatingLyricsNotification.ACTION_TOGGLE_VISIBLE -> {
+              prefs[FloatingLyricsManualVisibleKey] = !(prefs[FloatingLyricsManualVisibleKey] ?: true)
+            }
+            FloatingLyricsNotification.ACTION_DISABLE -> {
+              prefs[FloatingLyricsEnabledKey] = false
             }
           }
-          FloatingLyricsNotification.ACTION_DISABLE -> {
-            FloatingLyricsPreferences.edit(appCtx) { it[FloatingLyricsEnabledKey] = false }
-            FloatingLyricsNotification.cancel(appCtx)
-          }
+        }
+        if (action == FloatingLyricsNotification.ACTION_DISABLE) {
+          FloatingLyricsNotification.cancel(appCtx)
         }
       } finally {
         pending.finish()

@@ -2264,6 +2264,10 @@ fun BottomSheetPlayer(
                             )
                           }
                         },
+                        onOpenFloatingLyricsSettings = {
+                          menuState.dismiss()
+                          navController.navigate("settings/floating_lyrics")
+                        },
                       )
                     }
                   },
@@ -2497,6 +2501,10 @@ fun BottomSheetPlayer(
                                 },
                               )
                             }
+                          },
+                          onOpenFloatingLyricsSettings = {
+                            menuState.dismiss()
+                            navController.navigate("settings/floating_lyrics")
                           },
                         )
                       }
@@ -4007,6 +4015,9 @@ fun BottomSheetPlayer(
               },
             )
           }
+        },
+        onOpenFloatingLyricsSettings = {
+          navController.navigate("settings/floating_lyrics")
         },
       )
     }

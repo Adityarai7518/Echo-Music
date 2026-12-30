@@ -89,6 +89,7 @@ fun LyricsMenu(
   onDismiss: () -> Unit,
   onShowOffsetDialog: () -> Unit = {},
   onOpenShadowing: () -> Unit = {},
+  onOpenFloatingLyricsSettings: () -> Unit = {},
   viewModel: LyricsMenuViewModel = hiltViewModel(),
 ) {
   val context = LocalContext.current
@@ -101,6 +102,8 @@ fun LyricsMenu(
   val translateMode by rememberPreference(TranslateModeKey, "Literal")
   var autoTranslate by rememberPreference(AutoTranslateKey, false)
   var floatingLyricsEnabled by rememberPreference(FloatingLyricsEnabledKey, false)
+  var floatingLyricsManualVisible by
+    rememberPreference(echo.music.iad1tya.constants.FloatingLyricsManualVisibleKey, true)
   val openRouterBaseUrl by
     rememberPreference(OpenRouterBaseUrlKey, "https://openrouter.ai/api/v1/chat/completions")
   val openRouterModel by rememberPreference(OpenRouterModelKey, "openrouter/free")
@@ -496,7 +499,7 @@ fun LyricsMenu(
             add(
               Material3MenuItemData(
                 title = { Text(stringResource(R.string.floating_lyrics)) },
-                description = { Text(stringResource(R.string.floating_lyrics_subtitle)) },
+                description = { Text("Tap to open settings • Switch to toggle") },
                 icon = {
                   Icon(
                     painter = painterResource(R.drawable.ic_widget_lyrics_pill),
@@ -504,14 +507,8 @@ fun LyricsMenu(
                   )
                 },
                 onClick = {
-                  val hasPerm =
-                    echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission.canDrawOverlays(context)
-                  if (!floatingLyricsEnabled && !hasPerm) {
-                    echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission
-                      .openOverlayPermissionSettings(context)
-                  } else {
-                    floatingLyricsEnabled = !floatingLyricsEnabled
-                  }
+                  onDismiss()
+                  onOpenFloatingLyricsSettings()
                 },
                 trailingContent = {
                   EchoSwitch(
@@ -520,10 +517,11 @@ fun LyricsMenu(
                       val hasPerm =
                         echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission.canDrawOverlays(context)
                       if (checked && !hasPerm) {
-                        echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission
-                          .openOverlayPermissionSettings(context)
+                        onDismiss()
+                        onOpenFloatingLyricsSettings()
                       } else {
                         floatingLyricsEnabled = checked
+                        if (checked) floatingLyricsManualVisible = true
                       }
                     },
                   )

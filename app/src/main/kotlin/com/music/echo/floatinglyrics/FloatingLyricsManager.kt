@@ -1,5 +1,6 @@
 package echo.music.iad1tya.floatinglyrics
 
+import android.animation.ValueAnimator
 import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import androidx.datastore.core.DataStore
@@ -20,6 +22,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.palette.graphics.Palette
 import coil3.imageLoader
@@ -29,6 +32,8 @@ import coil3.toBitmap
 import echo.music.iad1tya.MainActivity
 import echo.music.iad1tya.constants.DataSaverEnabledKey
 import echo.music.iad1tya.constants.FloatingLyricsAnchorPresetKey
+import echo.music.iad1tya.constants.FloatingLyricsAutoFetchKey
+import echo.music.iad1tya.constants.FloatingLyricsEnabledKey
 import echo.music.iad1tya.constants.FloatingLyricsLockedKey
 import echo.music.iad1tya.constants.FloatingLyricsManualVisibleKey
 import echo.music.iad1tya.constants.FloatingLyricsPosXKey
@@ -55,6 +60,7 @@ import echo.music.iad1tya.lyrics.floating.FloatingLyricsAnchorPreset
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsColorMode
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsConfig
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsContent
+import echo.music.iad1tya.lyrics.floating.FloatingLyricsDragPhysics
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsRenderState
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsResolver
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsSecondaryMode
@@ -108,6 +114,7 @@ object FloatingLyricsManager {
   private var isAppInForeground = true
   private var isLandscape = false
   private var isPlaying = false
+  private var forceShowWhilePaused = false
   private var lastPausedElapsedMs: Long? = null
 
   private var config = FloatingLyricsConfig()
@@ -124,6 +131,8 @@ object FloatingLyricsManager {
   private var tickerJob: Job? = null
   private var artworkJob: Job? = null
   private var romanizeJob: Job? = null
+  private var snapAnimator: ValueAnimator? = null
+  private var currentTickerIntervalMs: Long = 0L
 
   private val _isOverlayVisible = MutableStateFlow(false)
   val isOverlayVisible: StateFlow<Boolean> = _isOverlayVisible.asStateFlow()
@@ -144,7 +153,23 @@ object FloatingLyricsManager {
   private val playerListener =
     object : Player.Listener {
       override fun onIsPlayingChanged(playing: Boolean) {
+        if (playing) forceShowWhilePaused = false
         updatePlayingState(playing)
+      }
+
+      override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (playWhenReady) {
+          lastPausedElapsedMs = null
+        }
+        mainHandler.post { evaluateAndRender() }
+      }
+
+      override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        // Keep overlay alive across manual skips & auto-next while the next song buffers/fetches
+        if (playerRef?.playWhenReady == true) {
+          lastPausedElapsedMs = null
+        }
+        mainHandler.post { evaluateAndRender() }
       }
 
       override fun onPlaybackStateChanged(playbackState: Int) {
@@ -192,7 +217,7 @@ object FloatingLyricsManager {
     dataStoreRef = dataStore
     isLandscape = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     isPlaying = player.isPlaying
-    lastPausedElapsedMs = if (isPlaying) null else SystemClock.elapsedRealtime()
+    lastPausedElapsedMs = if (isPlaying || player.playWhenReady) null else SystemClock.elapsedRealtime()
 
     val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     scope = managerScope
@@ -218,7 +243,12 @@ object FloatingLyricsManager {
           val prevLocked = config.locked
           val prevPosX = config.posX
           val prevPosY = config.posY
+          val prevEnabled = config.enabled
           config = newConfig
+
+          if (newConfig.enabled && !prevEnabled) {
+            forceShowWhilePaused = false
+          }
 
           if (
             newConfig.secondaryMode != prevMode &&
@@ -251,6 +281,9 @@ object FloatingLyricsManager {
           currentEntries = emptyList()
           currentLyricsEntity = null
           currentLyricsOffsetMs = 0L
+          if (playerRef?.playWhenReady == true) {
+            lastPausedElapsedMs = null
+          }
           loadArtworkAndPalette(metadata)
           evaluateAndRender()
         }
@@ -302,7 +335,9 @@ object FloatingLyricsManager {
     // 3. Re-check auto-fetch when the user turns Floating Lyrics ON mid-song
     managerScope.launch {
       dataStore.data
-        .map { (it[echo.music.iad1tya.constants.FloatingLyricsEnabledKey] ?: false) && (it[echo.music.iad1tya.constants.FloatingLyricsAutoFetchKey] ?: true) }
+        .map {
+          (it[FloatingLyricsEnabledKey] ?: false) && (it[FloatingLyricsAutoFetchKey] ?: true)
+        }
         .distinctUntilChanged()
         .collectLatest { shouldAutoFetch ->
           val meta = currentMetadata ?: return@collectLatest
@@ -325,9 +360,64 @@ object FloatingLyricsManager {
     }
   }
 
+  /**
+   * Synchronous fast-path invoked directly by [FloatingLyricsActionReceiver] so notification
+   * taps (Show/Hide, Lock/Unlock, Off) respond instantly on the first click without waiting for
+   * a DataStore read/write round-trip.
+   */
+  fun handleNotificationAction(context: Context, action: String): Boolean {
+    val s = scope ?: return false
+    mainHandler.post {
+      val ctx = appContext ?: context.applicationContext
+      when (action) {
+        FloatingLyricsNotification.ACTION_TOGGLE_LOCK -> {
+          val nextLocked = !config.locked
+          config = config.copy(locked = nextLocked)
+          if (isViewAttached) applyWindowParams(updateLayoutOnly = true)
+          lastRenderedNotificationKey = ""
+          evaluateAndRender()
+          s.launch {
+            FloatingLyricsPreferences.edit(ctx) { it[FloatingLyricsLockedKey] = nextLocked }
+          }
+        }
+        FloatingLyricsNotification.ACTION_TOGGLE_VISIBLE -> {
+          val currentlyVisible = isViewAttached
+          val nextManualVisible = !currentlyVisible
+          forceShowWhilePaused = nextManualVisible
+          if (nextManualVisible) {
+            lastPausedElapsedMs = null
+          }
+          config = config.copy(manualVisible = nextManualVisible)
+          lastRenderedNotificationKey = ""
+          evaluateAndRender()
+          s.launch {
+            FloatingLyricsPreferences.edit(ctx) {
+              it[FloatingLyricsManualVisibleKey] = nextManualVisible
+            }
+          }
+        }
+        FloatingLyricsNotification.ACTION_DISABLE -> {
+          forceShowWhilePaused = false
+          config = config.copy(enabled = false)
+          lastRenderedNotificationKey = ""
+          removeOverlayView()
+          FloatingLyricsNotification.cancel(ctx)
+          updateTicker(shouldTick = false, fastKaraoke = false, waitForPauseHide = false)
+          s.launch {
+            FloatingLyricsPreferences.edit(ctx) { it[FloatingLyricsEnabledKey] = false }
+          }
+        }
+      }
+    }
+    return true
+  }
+
   fun detach() {
+    snapAnimator?.cancel()
+    snapAnimator = null
     tickerJob?.cancel()
     tickerJob = null
+    currentTickerIntervalMs = 0L
     artworkJob?.cancel()
     artworkJob = null
     romanizeJob?.cancel()
@@ -356,14 +446,19 @@ object FloatingLyricsManager {
   }
 
   fun resetPosition(context: Context) {
-    val s = scope
-    if (s != null) {
-      s.launch {
-        FloatingLyricsPreferences.edit(context) { prefs ->
-          prefs[FloatingLyricsAnchorPresetKey] = FloatingLyricsAnchorPreset.TOP_CENTER.name
-          prefs[FloatingLyricsPosXKey] = 0
-          prefs[FloatingLyricsPosYKey] = dpToPx(context, 72)
-        }
+    val yDefault = dpToPx(context, 72)
+    config =
+      config.copy(
+        anchorPreset = FloatingLyricsAnchorPreset.TOP_CENTER,
+        posX = 0,
+        posY = yDefault,
+      )
+    if (isViewAttached) applyWindowParams(updateLayoutOnly = true)
+    scope?.launch {
+      FloatingLyricsPreferences.edit(context) { prefs ->
+        prefs[FloatingLyricsAnchorPresetKey] = FloatingLyricsAnchorPreset.TOP_CENTER.name
+        prefs[FloatingLyricsPosXKey] = 0
+        prefs[FloatingLyricsPosYKey] = yDefault
       }
     }
   }
@@ -371,8 +466,10 @@ object FloatingLyricsManager {
   private fun updatePlayingState(playing: Boolean) {
     val changed = isPlaying != playing
     isPlaying = playing
-    lastPausedElapsedMs = if (playing) null else (lastPausedElapsedMs ?: SystemClock.elapsedRealtime())
-    if (changed) {
+    val bufferingToPlay = playerRef?.let { it.playWhenReady && it.playbackState == Player.STATE_BUFFERING } == true
+    lastPausedElapsedMs =
+      if (playing || bufferingToPlay) null else (lastPausedElapsedMs ?: SystemClock.elapsedRealtime())
+    if (changed || bufferingToPlay) {
       mainHandler.post { evaluateAndRender() }
     }
   }
@@ -515,10 +612,9 @@ object FloatingLyricsManager {
           palette?.getLightVibrantColor(
             palette.getVibrantColor(palette.getLightMutedColor(0xFF8AB4F8.toInt())),
           ) ?: 0xFF8AB4F8.toInt()
-        // Keep background rich and legible (darkened if too bright)
         val safeBg =
           if (ColorUtils.calculateLuminance(dominantDark) > 0.25) {
-            ColorUtils.blendARGB(dominantDark, Color.BLACK, 0.6f)
+            ColorUtils.blendARGB(dominantDark, Color.BLACK, 0.52f)
           } else {
             dominantDark
           }
@@ -557,17 +653,35 @@ object FloatingLyricsManager {
       showTitleFallback = config.showTitleFallback,
       trackTitle = title,
       trackArtist = artist,
+      lineCount = config.lineCount,
     )
   }
 
   private fun evaluateAndRender() {
     val ctx = appContext ?: return
     val hasPerm = FloatingLyricsPermission.canDrawOverlays(ctx)
+
+    // Always read live ExoPlayer state so song transitions never leave stale isPlaying = false
+    val livePlayer = playerRef
+    val livePlaying = livePlayer?.isPlaying == true
+    val bufferingToPlay =
+      livePlayer != null && livePlayer.playWhenReady && livePlayer.playbackState == Player.STATE_BUFFERING
+    if (livePlaying != isPlaying) {
+      isPlaying = livePlaying
+      if (livePlaying) {
+        lastPausedElapsedMs = null
+        forceShowWhilePaused = false
+      }
+    }
+    if (bufferingToPlay) {
+      lastPausedElapsedMs = null
+    }
+
     val content = resolveCurrentContent()
     val shadowingActive =
       config.followShadowing && ShadowingSessionManager.isSessionActive.value
     val pausedElapsed =
-      if (isPlaying || shadowingActive) 0L
+      if (isPlaying || shadowingActive || bufferingToPlay || forceShowWhilePaused) 0L
       else (SystemClock.elapsedRealtime() - (lastPausedElapsedMs ?: SystemClock.elapsedRealtime())).coerceAtLeast(0L)
 
     val visible =
@@ -581,6 +695,8 @@ object FloatingLyricsManager {
         isLandscape = isLandscape,
         hasLyrics = content.hasLyrics,
         isInstrumental = content.isInstrumental,
+        isBufferingToPlay = bufferingToPlay,
+        forceShowWhilePaused = forceShowWhilePaused,
       )
 
     // Keep ongoing silent notification updated when Floating Lyrics is enabled + permitted
@@ -603,13 +719,24 @@ object FloatingLyricsManager {
 
     if (!visible) {
       removeOverlayView()
-      updateTicker(shouldTick = false, fastKaraoke = false, waitForPauseHide = config.enabled && hasPerm && config.autoHideWhenPaused && !isPlaying && !shadowingActive && pausedElapsed < config.pausedHideDelaySec * 1000L)
+      updateTicker(
+        shouldTick = false,
+        fastKaraoke = false,
+        waitForPauseHide =
+          config.enabled &&
+            hasPerm &&
+            config.autoHideWhenPaused &&
+            !isPlaying &&
+            !shadowingActive &&
+            !bufferingToPlay &&
+            pausedElapsed < config.pausedHideDelaySec * 1000L,
+      )
       return
     }
 
     ensureOverlayViewAttached()
     val (bgColor, textColor, accentColor) = resolveColors()
-    val secondaryColor = ColorUtils.setAlphaComponent(textColor, 200)
+    val secondaryColor = ColorUtils.setAlphaComponent(textColor, 204)
     overlayView?.setAlbumArt(currentArtBitmap)
     overlayView?.render(
       FloatingLyricsRenderState(
@@ -628,12 +755,35 @@ object FloatingLyricsManager {
     val needsFastKaraoke =
       config.wordKaraoke && !shadowingActive && !content.words.isNullOrEmpty() && isPlaying
     val needsPauseTimer =
-      config.autoHideWhenPaused && !isPlaying && !shadowingActive
+      config.autoHideWhenPaused && !isPlaying && !shadowingActive && !bufferingToPlay && !forceShowWhilePaused
     updateTicker(
-      shouldTick = isPlaying || shadowingActive || needsPauseTimer,
+      shouldTick = isPlaying || shadowingActive || bufferingToPlay || needsPauseTimer,
       fastKaraoke = needsFastKaraoke,
       waitForPauseHide = needsPauseTimer,
     )
+  }
+
+  private fun seekLyricSentence(delta: Int) {
+    if (ShadowingSessionManager.isSessionActive.value) {
+      if (delta < 0) ShadowingSessionManager.onVolumeSkipPrevious()
+      else ShadowingSessionManager.onVolumeSkipNext()
+      return
+    }
+    val player = playerRef ?: return
+    val targetMs =
+      FloatingLyricsResolver.findSeekTargetTimeMs(
+        entries = currentEntries,
+        positionMs = player.currentPosition.coerceAtLeast(0L),
+        lyricsOffsetMs = currentLyricsOffsetMs,
+        delta = delta,
+      )
+    if (targetMs != null) {
+      player.seekTo(targetMs)
+      mainHandler.post { evaluateAndRender() }
+    } else {
+      // Fallback only when current song has no synced lyrics
+      if (delta < 0) player.seekToPrevious() else player.seekToNext()
+    }
   }
 
   private fun resolveColors(): Triple<Int, Int, Int> =
@@ -656,30 +806,28 @@ object FloatingLyricsManager {
         ?: FloatingLyricsOverlayView(
           context = ctx,
           onDragDelta = { dx, dy -> handleDragDelta(dx, dy) },
-          onDragEnd = { handleDragEnd() },
-          onPrevClick = {
-            if (ShadowingSessionManager.isSessionActive.value) {
-              ShadowingSessionManager.onVolumeSkipPrevious()
-            } else {
-              playerRef?.seekToPrevious()
-            }
-          },
+          onDragEnd = { vx, _ -> handleDragEnd(vx) },
+          onPrevClick = { seekLyricSentence(-1) },
           onPlayPauseClick = {
             if (ShadowingSessionManager.isSessionActive.value) {
               ShadowingSessionManager.togglePlayPause()
             } else {
               val p = playerRef ?: return@FloatingLyricsOverlayView
-              if (p.isPlaying) p.pause() else p.play()
+              if (p.isPlaying) {
+                forceShowWhilePaused = true
+                p.pause()
+              } else {
+                forceShowWhilePaused = false
+                p.play()
+              }
             }
           },
-          onNextClick = {
-            if (ShadowingSessionManager.isSessionActive.value) {
-              ShadowingSessionManager.onVolumeSkipNext()
-            } else {
-              playerRef?.seekToNext()
-            }
-          },
+          onNextClick = { seekLyricSentence(+1) },
           onLockClick = {
+            config = config.copy(locked = true)
+            if (isViewAttached) applyWindowParams(updateLayoutOnly = true)
+            lastRenderedNotificationKey = ""
+            evaluateAndRender()
             scope?.launch {
               FloatingLyricsPreferences.edit(ctx) { it[FloatingLyricsLockedKey] = true }
             }
@@ -698,6 +846,10 @@ object FloatingLyricsManager {
             runCatching { ctx.startActivity(intent) }
           },
           onHideClick = {
+            forceShowWhilePaused = false
+            config = config.copy(manualVisible = false)
+            lastRenderedNotificationKey = ""
+            evaluateAndRender()
             scope?.launch {
               FloatingLyricsPreferences.edit(ctx) { it[FloatingLyricsManualVisibleKey] = false }
             }
@@ -718,6 +870,8 @@ object FloatingLyricsManager {
   }
 
   private fun removeOverlayView() {
+    snapAnimator?.cancel()
+    snapAnimator = null
     if (!isViewAttached) return
     val wm = windowManager
     val view = overlayView
@@ -736,7 +890,7 @@ object FloatingLyricsManager {
     val effectivePercent =
       if (config.style == FloatingLyricsStyle.CAPSULE) config.widthPercent.coerceAtMost(92)
       else config.widthPercent
-    val widthPx = ((screenW * effectivePercent) / 100).coerceIn(dpToPx(ctx, 180), screenW - dpToPx(ctx, 8))
+    val widthPx = ((screenW * effectivePercent) / 100).coerceIn(dpToPx(ctx, 180), screenW - dpToPx(ctx, 4))
 
     var flags =
       WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -767,7 +921,8 @@ object FloatingLyricsManager {
     marginPx: Int,
     ctx: Context,
   ): Pair<Int, Int> {
-    val topSafeY = dpToPx(ctx, if (config.style == FloatingLyricsStyle.CAPSULE) 38 else 64)
+    // 44dp clears Nothing Phone (2a) centered punch-hole status bar cleanly in Top Capsule mode
+    val topSafeY = dpToPx(ctx, if (config.style == FloatingLyricsStyle.CAPSULE) 44 else 64)
     val bottomSafeY = (screenH - dpToPx(ctx, 150)).coerceAtLeast(topSafeY)
     val raw =
       when (config.anchorPreset) {
@@ -797,6 +952,7 @@ object FloatingLyricsManager {
   }
 
   private fun handleDragDelta(dx: Float, dy: Float) {
+    snapAnimator?.cancel()
     val ctx = appContext ?: return
     val wm = windowManager ?: return
     val view = overlayView ?: return
@@ -815,35 +971,55 @@ object FloatingLyricsManager {
     runCatching { wm.updateViewLayout(view, params) }
   }
 
-  private fun handleDragEnd() {
+  private fun handleDragEnd(velocityX: Float) {
     val ctx = appContext ?: return
     val wm = windowManager ?: return
     val view = overlayView ?: return
     val params = layoutParams ?: return
     val metrics = ctx.resources.displayMetrics
-    var finalX = params.x
+    val startX = params.x
+    var targetX = startX
     if (config.snapToEdge) {
-      finalX =
+      targetX =
         FloatingLyricsResolver.snapXToEdge(
-          currentX = params.x,
+          currentX = startX + (velocityX * 0.08f).toInt(),
           overlayWidthPx = view.width.coerceAtLeast(params.width),
           screenWidthPx = metrics.widthPixels,
           marginPx = dpToPx(ctx, 12),
         )
-      params.x = finalX
-      runCatching { wm.updateViewLayout(view, params) }
     }
     val finalY = params.y
+
+    if (targetX != startX) {
+      val tension =
+        when (config.dragPhysics) {
+          FloatingLyricsDragPhysics.BOUNCY_RUBBER -> 2.4f
+          FloatingLyricsDragPhysics.FLUID_WATER -> 1.35f
+          FloatingLyricsDragPhysics.CRISP -> 0.4f
+        }
+      snapAnimator?.cancel()
+      snapAnimator =
+        ValueAnimator.ofInt(startX, targetX).apply {
+          duration = if (config.dragPhysics == FloatingLyricsDragPhysics.CRISP) 180L else 380L
+          interpolator = OvershootInterpolator(tension)
+          addUpdateListener { anim ->
+            if (!isViewAttached) return@addUpdateListener
+            params.x = anim.animatedValue as Int
+            runCatching { wm.updateViewLayout(view, params) }
+          }
+          start()
+        }
+    }
+
+    config = config.copy(anchorPreset = FloatingLyricsAnchorPreset.CUSTOM, posX = targetX, posY = finalY)
     scope?.launch {
       FloatingLyricsPreferences.edit(ctx) { prefs ->
         prefs[FloatingLyricsAnchorPresetKey] = FloatingLyricsAnchorPreset.CUSTOM.name
-        prefs[FloatingLyricsPosXKey] = finalX
+        prefs[FloatingLyricsPosXKey] = targetX
         prefs[FloatingLyricsPosYKey] = finalY
       }
     }
   }
-
-  private var currentTickerIntervalMs: Long = 0L
 
   private fun updateTicker(shouldTick: Boolean, fastKaraoke: Boolean, waitForPauseHide: Boolean) {
     val needed = shouldTick || waitForPauseHide

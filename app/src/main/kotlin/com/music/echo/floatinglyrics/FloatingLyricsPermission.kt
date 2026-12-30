@@ -19,17 +19,22 @@ object FloatingLyricsPermission {
     try {
       context.startActivity(overlayIntent)
     } catch (_: ActivityNotFoundException) {
-      val fallback =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri).apply {
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-      runCatching { context.startActivity(fallback) }
+      openAppInfoSettings(context)
     } catch (_: SecurityException) {
-      val fallback =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri).apply {
-          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-      runCatching { context.startActivity(fallback) }
+      openAppInfoSettings(context)
     }
+  }
+
+  /**
+   * Opens Echo Music's App Info screen so Android 13+ sideloaded users can tap
+   * `⋮ (top-right) -> Allow restricted settings` when Android shows "App was denied access".
+   */
+  fun openAppInfoSettings(context: Context) {
+    val pkgUri = Uri.parse("package:${context.packageName}")
+    val infoIntent =
+      Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    runCatching { context.startActivity(infoIntent) }
   }
 }

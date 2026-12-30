@@ -216,4 +216,89 @@ class FloatingLyricsResolverTest {
     assertEquals(390, FloatingLyricsResolver.snapXToEdge(370, 300, 1080, 16))
     assertEquals(764, FloatingLyricsResolver.snapXToEdge(740, 300, 1080, 16))
   }
+
+  @Test
+  fun resolveNormalLyrics_supportsConfigurableLineCount() {
+    val entries =
+      listOf(
+        LyricsEntry(1_000L, "Line one"),
+        LyricsEntry(4_000L, "Line two"),
+        LyricsEntry(7_000L, "Line three"),
+        LyricsEntry(10_000L, "Line four"),
+      )
+    val one =
+      FloatingLyricsResolver.resolveNormalLyrics(
+        entries = entries,
+        positionMs = 4_500L,
+        lyricsOffsetMs = 0L,
+        secondaryMode = FloatingLyricsSecondaryMode.NEXT_LINE,
+        showTitleFallback = true,
+        trackTitle = "T",
+        trackArtist = "A",
+        lineCount = 1,
+      )
+    assertEquals("Line two", one.primaryText)
+    assertNull(one.secondaryText)
+    assertTrue(one.extraLinesBefore.isEmpty())
+    assertTrue(one.extraLinesAfter.isEmpty())
+
+    val four =
+      FloatingLyricsResolver.resolveNormalLyrics(
+        entries = entries,
+        positionMs = 4_500L,
+        lyricsOffsetMs = 0L,
+        secondaryMode = FloatingLyricsSecondaryMode.NEXT_LINE,
+        showTitleFallback = true,
+        trackTitle = "T",
+        trackArtist = "A",
+        lineCount = 4,
+      )
+    assertEquals(listOf("Line one"), four.extraLinesBefore)
+    assertEquals("Line two", four.primaryText)
+    assertEquals("Line three", four.secondaryText)
+    assertEquals(listOf("Line four"), four.extraLinesAfter)
+  }
+
+  @Test
+  fun findSeekTargetTimeMs_jumpsBetweenSyncedSentencesWithOffset() {
+    val entries = syncedEntries()
+    // At audio 4_500ms + 600ms offset = 5_100ms ("my old friend" at 5_000ms)
+    val prev = FloatingLyricsResolver.findSeekTargetTimeMs(entries, 4_500L, 600L, -1)
+    assertEquals(400L, prev) // 1_000ms - 600ms
+    val next = FloatingLyricsResolver.findSeekTargetTimeMs(entries, 4_500L, 600L, 1)
+    assertEquals(12_400L, next) // skips instrumental "♪" at 9_000ms -> 13_000ms - 600ms
+  }
+
+  @Test
+  fun shouldBeVisible_staysVisibleDuringSongChangeBufferingAndForceShow() {
+    val cfg = FloatingLyricsConfig(enabled = true, autoHideWhenPaused = true, pausedHideDelaySec = 0, hideWhenNoLyrics = true)
+    assertTrue(
+      FloatingLyricsResolver.shouldBeVisible(
+        config = cfg,
+        hasOverlayPermission = true,
+        isAppInForeground = false,
+        isPlaying = false,
+        isShadowingActive = false,
+        pausedElapsedMs = 99_000L,
+        isLandscape = false,
+        hasLyrics = false,
+        isInstrumental = false,
+        isBufferingToPlay = true,
+      ),
+    )
+    assertTrue(
+      FloatingLyricsResolver.shouldBeVisible(
+        config = cfg.copy(hideWhenNoLyrics = false),
+        hasOverlayPermission = true,
+        isAppInForeground = false,
+        isPlaying = false,
+        isShadowingActive = false,
+        pausedElapsedMs = 99_000L,
+        isLandscape = false,
+        hasLyrics = true,
+        isInstrumental = false,
+        forceShowWhilePaused = true,
+      ),
+    )
+  }
 }

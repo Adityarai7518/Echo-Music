@@ -23,6 +23,8 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -184,8 +186,13 @@ fun Queue(
   isEpisode: Boolean = false,
   onToggleLyrics: () -> Unit = {},
   onOpenShadowing: () -> Unit = {},
+  onOpenFloatingLyricsSettings: () -> Unit = {},
 ) {
   val context = LocalContext.current
+  var floatingLyricsEnabled by
+    rememberPreference(echo.music.iad1tya.constants.FloatingLyricsEnabledKey, false)
+  var floatingLyricsManualVisible by
+    rememberPreference(echo.music.iad1tya.constants.FloatingLyricsManualVisibleKey, true)
   val haptic = LocalHapticFeedback.current
   val clipboardManager = LocalClipboard.current
   val menuState = LocalMenuState.current
@@ -341,19 +348,19 @@ fun Queue(
       if (useNewPlayerDesign) {
 
         Row(
-          horizontalArrangement = Arrangement.spacedBy(if (isNothing || isCyberpunk) 8.dp else 6.dp),
+          horizontalArrangement = Arrangement.spacedBy(if (isNothing || isCyberpunk) 6.dp else 5.dp),
           verticalAlignment = Alignment.CenterVertically,
           modifier =
             Modifier.fillMaxWidth()
-              .padding(horizontal = 30.dp, vertical = 12.dp)
+              .padding(horizontal = 20.dp, vertical = 12.dp)
               .windowInsetsPadding(
                 WindowInsets.systemBars.only(
                   WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
                 ),
               ),
         ) {
-          val buttonSize = 42.dp
-          val iconSize = 24.dp
+          val buttonSize = 38.dp
+          val iconSize = 22.dp
           val queueShape =
             when {
               isCyberpunk -> cyber.pillShape
@@ -385,6 +392,11 @@ fun Queue(
                 )
             }
 
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(if (isNothing || isCyberpunk) 6.dp else 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+          ) {
           PlayerQueueButton(
             icon = R.drawable.queue_music,
             onClick = { state.expandSoft() },
@@ -424,6 +436,29 @@ fun Queue(
               icon = R.drawable.lyrics,
               onClick = { onToggleLyrics() },
               isActive = showInlineLyrics,
+              shape = middleShape,
+              modifier = Modifier.size(buttonSize),
+              textButtonColor = textButtonColor,
+              iconButtonColor = iconButtonColor,
+              iconSize = iconSize,
+              textBackgroundColor = TextBackgroundColor,
+              playerBackground = playerBackground,
+            )
+            PlayerQueueButton(
+              icon = R.drawable.ic_widget_lyrics_pill,
+              onClick = {
+                val hasPerm =
+                  echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission.canDrawOverlays(context)
+                if (!floatingLyricsEnabled && !hasPerm) {
+                  onOpenFloatingLyricsSettings()
+                } else {
+                  val next = !floatingLyricsEnabled
+                  floatingLyricsEnabled = next
+                  if (next) floatingLyricsManualVisible = true
+                }
+              },
+              onLongClick = { onOpenFloatingLyricsSettings() },
+              isActive = floatingLyricsEnabled,
               shape = middleShape,
               modifier = Modifier.size(buttonSize),
               textButtonColor = textButtonColor,
@@ -494,8 +529,9 @@ fun Queue(
             textBackgroundColor = TextBackgroundColor,
             playerBackground = playerBackground,
           )
+          }
 
-          Spacer(modifier = Modifier.weight(1f))
+          Spacer(modifier = Modifier.width(6.dp))
 
           Box(
             modifier =
@@ -644,6 +680,27 @@ fun Queue(
                   tint = TextBackgroundColor,
                 )
               }
+            }
+            TextButton(
+              onClick = {
+                val hasPerm =
+                  echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission.canDrawOverlays(context)
+                if (!floatingLyricsEnabled && !hasPerm) {
+                  onOpenFloatingLyricsSettings()
+                } else {
+                  val next = !floatingLyricsEnabled
+                  floatingLyricsEnabled = next
+                  if (next) floatingLyricsManualVisible = true
+                }
+              },
+              modifier = Modifier.wrapContentWidth(),
+            ) {
+              Icon(
+                painter = painterResource(id = R.drawable.ic_widget_lyrics_pill),
+                contentDescription = stringResource(R.string.floating_lyrics),
+                modifier = Modifier.size(26.dp),
+                tint = if (floatingLyricsEnabled) MaterialTheme.colorScheme.primary else TextBackgroundColor,
+              )
             }
             TextButton(onClick = { onToggleLyrics() }, modifier = Modifier.wrapContentWidth()) {
               Row(
@@ -1634,10 +1691,12 @@ fun Queue(
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlayerQueueButton(
   icon: Int,
   onClick: () -> Unit,
+  onLongClick: (() -> Unit)? = null,
   isActive: Boolean,
   enabled: Boolean = true,
   shape: androidx.compose.ui.graphics.Shape,
@@ -1651,7 +1710,16 @@ private fun PlayerQueueButton(
 ) {
   val isNothing = MaterialTheme.isNothingTheme
   val tokens = MaterialTheme.nothing
-  val buttonModifier = Modifier.clip(shape).clickable(enabled = enabled, onClick = onClick)
+  val buttonModifier =
+    if (onLongClick != null) {
+      Modifier.clip(shape).combinedClickable(
+        enabled = enabled,
+        onClick = onClick,
+        onLongClick = onLongClick,
+      )
+    } else {
+      Modifier.clip(shape).clickable(enabled = enabled, onClick = onClick)
+    }
 
   val alphaFactor = if (enabled) 1f else 0.35f
 

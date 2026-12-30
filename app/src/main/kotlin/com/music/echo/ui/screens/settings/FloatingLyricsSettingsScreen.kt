@@ -1,5 +1,6 @@
 package echo.music.iad1tya.ui.screens.settings
 
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,8 +26,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FormatAlignCenter
+import androidx.compose.material.icons.rounded.FormatListNumbered
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
@@ -42,11 +45,14 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WidthNormal
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -59,6 +65,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -68,16 +75,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -100,12 +107,21 @@ import echo.music.iad1tya.constants.FloatingLyricsCornerRadiusDpKey
 import echo.music.iad1tya.constants.FloatingLyricsCustomAccentColorKey
 import echo.music.iad1tya.constants.FloatingLyricsCustomBgColorKey
 import echo.music.iad1tya.constants.FloatingLyricsCustomTextColorKey
+import echo.music.iad1tya.constants.FloatingLyricsDragPhysicsKey
 import echo.music.iad1tya.constants.FloatingLyricsEnabledKey
 import echo.music.iad1tya.constants.FloatingLyricsFollowShadowingKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassBlurRadiusKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassChromaticKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassDepthKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassHighlightKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassShimmerKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassTintStrengthKey
 import echo.music.iad1tya.constants.FloatingLyricsHideInstrumentalKey
 import echo.music.iad1tya.constants.FloatingLyricsHideLandscapeKey
 import echo.music.iad1tya.constants.FloatingLyricsHideNoLyricsKey
 import echo.music.iad1tya.constants.FloatingLyricsKeepInsideScreenKey
+import echo.music.iad1tya.constants.FloatingLyricsLineCountKey
+import echo.music.iad1tya.constants.FloatingLyricsLiquidGlassEnabledKey
 import echo.music.iad1tya.constants.FloatingLyricsLockedKey
 import echo.music.iad1tya.constants.FloatingLyricsManualVisibleKey
 import echo.music.iad1tya.constants.FloatingLyricsPausedHideDelaySecKey
@@ -126,10 +142,12 @@ import echo.music.iad1tya.constants.FloatingLyricsWidthPercentKey
 import echo.music.iad1tya.constants.FloatingLyricsWordKaraokeKey
 import echo.music.iad1tya.floatinglyrics.FloatingLyricsManager
 import echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission
+import echo.music.iad1tya.floatinglyrics.FloatingLyricsPreferences
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsAlign
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsAnchorPreset
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsColorMode
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsConfig
+import echo.music.iad1tya.lyrics.floating.FloatingLyricsDragPhysics
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsSecondaryMode
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsStyle
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsVisibilityMode
@@ -139,12 +157,13 @@ import echo.music.iad1tya.ui.component.Material3SettingsGroup
 import echo.music.iad1tya.ui.component.Material3SettingsItem
 import echo.music.iad1tya.utils.rememberPreference
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private val TEXT_COLOR_PRESETS =
   listOf(0xFFFFFFFF.toInt(), 0xFFFFF3C4.toInt(), 0xFFA5D8FF.toInt(), 0xFFC3FAE8.toInt(), 0xFF16161C.toInt())
 
 private val BG_COLOR_PRESETS =
-  listOf(0xFF141418.toInt(), 0xFF000000.toInt(), 0xFF1A2233.toInt(), 0xFF2B192E.toInt(), 0xFFF6F6F9.toInt())
+  listOf(0xFF141418.toInt(), 0xFF000000.toInt(), 0xFF3E1320.toInt(), 0xFF1A2233.toInt(), 0xFFF6F6F9.toInt())
 
 private val ACCENT_COLOR_PRESETS =
   listOf(0xFF8AB4F8.toInt(), 0xFF4ADE80.toInt(), 0xFFFACC15.toInt(), 0xFFF472B6.toInt(), 0xFFFB923C.toInt())
@@ -156,6 +175,7 @@ fun FloatingLyricsSettingsScreen(
   scrollBehavior: TopAppBarScrollBehavior,
 ) {
   val context = LocalContext.current
+  val scope = rememberCoroutineScope()
   val lifecycleOwner = LocalLifecycleOwner.current
   val scrollState = rememberScrollState()
 
@@ -179,6 +199,7 @@ fun FloatingLyricsSettingsScreen(
   var showShadowingMeaning by rememberPreference(FloatingLyricsShowShadowingMeaningKey, true)
   var showShadowingPhase by rememberPreference(FloatingLyricsShowShadowingPhaseKey, true)
   var secondaryRaw by rememberPreference(FloatingLyricsSecondaryModeKey, FloatingLyricsSecondaryMode.AUTO.name)
+  var lineCount by rememberPreference(FloatingLyricsLineCountKey, 2)
   var autoFetch by rememberPreference(FloatingLyricsAutoFetchKey, true)
   var autoHidePaused by rememberPreference(FloatingLyricsAutoHidePausedKey, true)
   var pausedDelaySec by rememberPreference(FloatingLyricsPausedHideDelaySecKey, 5)
@@ -190,14 +211,15 @@ fun FloatingLyricsSettingsScreen(
   var wordKaraoke by rememberPreference(FloatingLyricsWordKaraokeKey, true)
   var textSizeSp by rememberPreference(FloatingLyricsTextSizeSpKey, 15f)
   var widthPercent by rememberPreference(FloatingLyricsWidthPercentKey, 90)
-  var bgOpacity by rememberPreference(FloatingLyricsBgOpacityKey, 0.82f)
-  var cornerRadiusDp by rememberPreference(FloatingLyricsCornerRadiusDpKey, 18f)
+  var bgOpacity by rememberPreference(FloatingLyricsBgOpacityKey, 0.62f)
+  var cornerRadiusDp by rememberPreference(FloatingLyricsCornerRadiusDpKey, 22f)
   var textAlignRaw by rememberPreference(FloatingLyricsTextAlignKey, FloatingLyricsAlign.CENTER.name)
   var textShadow by rememberPreference(FloatingLyricsTextShadowKey, true)
   var colorModeRaw by rememberPreference(FloatingLyricsColorModeKey, FloatingLyricsColorMode.AUTO_ALBUM_ART.name)
   var customTextColor by rememberPreference(FloatingLyricsCustomTextColorKey, 0xFFFFFFFF.toInt())
   var customBgColor by rememberPreference(FloatingLyricsCustomBgColorKey, 0xFF141418.toInt())
   var customAccentColor by rememberPreference(FloatingLyricsCustomAccentColorKey, 0xFF8AB4F8.toInt())
+  var dragPhysicsRaw by rememberPreference(FloatingLyricsDragPhysicsKey, FloatingLyricsDragPhysics.FLUID_WATER.name)
   var snapToEdge by rememberPreference(FloatingLyricsSnapToEdgeKey, false)
   var locked by rememberPreference(FloatingLyricsLockedKey, false)
   var showControlsOnTap by rememberPreference(FloatingLyricsShowControlsOnTapKey, true)
@@ -206,12 +228,22 @@ fun FloatingLyricsSettingsScreen(
   var anchorPresetRaw by rememberPreference(FloatingLyricsAnchorPresetKey, FloatingLyricsAnchorPreset.TOP_CENTER.name)
   var manualVisible by rememberPreference(FloatingLyricsManualVisibleKey, true)
 
+  // Liquid Glass settings
+  var liquidGlassEnabled by rememberPreference(FloatingLyricsLiquidGlassEnabledKey, true)
+  var glassBlurRadiusDp by rememberPreference(FloatingLyricsGlassBlurRadiusKey, 18f)
+  var glassTintStrength by rememberPreference(FloatingLyricsGlassTintStrengthKey, 0.58f)
+  var glassHighlight by rememberPreference(FloatingLyricsGlassHighlightKey, 0.68f)
+  var glassChromatic by rememberPreference(FloatingLyricsGlassChromaticKey, true)
+  var glassDepth by rememberPreference(FloatingLyricsGlassDepthKey, true)
+  var glassShimmer by rememberPreference(FloatingLyricsGlassShimmerKey, true)
+
   val style = FloatingLyricsConfig.parseEnum(styleRaw, FloatingLyricsStyle.entries, FloatingLyricsStyle.FLOATING_CARD)
   val visibilityMode = FloatingLyricsConfig.parseEnum(visibilityRaw, FloatingLyricsVisibilityMode.entries, FloatingLyricsVisibilityMode.AUTO_WHEN_MINIMIZED)
   val secondaryMode = FloatingLyricsConfig.parseEnum(secondaryRaw, FloatingLyricsSecondaryMode.entries, FloatingLyricsSecondaryMode.AUTO)
   val textAlign = FloatingLyricsConfig.parseEnum(textAlignRaw, FloatingLyricsAlign.entries, FloatingLyricsAlign.CENTER)
   val colorMode = FloatingLyricsConfig.parseEnum(colorModeRaw, FloatingLyricsColorMode.entries, FloatingLyricsColorMode.AUTO_ALBUM_ART)
   val anchorPreset = FloatingLyricsConfig.parseEnum(anchorPresetRaw, FloatingLyricsAnchorPreset.entries, FloatingLyricsAnchorPreset.TOP_CENTER)
+  val dragPhysics = FloatingLyricsConfig.parseEnum(dragPhysicsRaw, FloatingLyricsDragPhysics.entries, FloatingLyricsDragPhysics.FLUID_WATER)
 
   var showStyleDialog by rememberSaveable { mutableStateOf(false) }
   var showVisibilityDialog by rememberSaveable { mutableStateOf(false) }
@@ -219,29 +251,53 @@ fun FloatingLyricsSettingsScreen(
   var showAlignDialog by rememberSaveable { mutableStateOf(false) }
   var showColorModeDialog by rememberSaveable { mutableStateOf(false) }
   var showAnchorDialog by rememberSaveable { mutableStateOf(false) }
+  var showPhysicsDialog by rememberSaveable { mutableStateOf(false) }
+  var showResetConfirm by rememberSaveable { mutableStateOf(false) }
+
+  if (showResetConfirm) {
+    AlertDialog(
+      onDismissRequest = { showResetConfirm = false },
+      title = { Text("Reset appearance & overlay settings?") },
+      text = {
+        Text("This restores style, Liquid Glass, line count, colors, sliders, drag feel, and position to defaults. Your permission and enabled switch stay untouched.")
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showResetConfirm = false
+            scope.launch {
+              FloatingLyricsPreferences.resetAppearanceAndOverlay(context)
+              Toast.makeText(context, "Floating Lyrics settings reset", Toast.LENGTH_SHORT).show()
+            }
+          },
+        ) {
+          Text("Reset")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showResetConfirm = false }) {
+          Text(stringResource(android.R.string.cancel))
+        }
+      },
+    )
+  }
 
   if (showStyleDialog) {
     EnumDialog(
       onDismiss = { showStyleDialog = false },
-      onSelect = {
-        styleRaw = it.name
-        showStyleDialog = false
-      },
+      onSelect = { styleRaw = it.name; showStyleDialog = false },
       title = "Overlay style",
       current = style,
       values = FloatingLyricsStyle.entries,
       valueText = { it.label },
     )
   }
-
   if (showVisibilityDialog) {
     EnumDialog(
       onDismiss = { showVisibilityDialog = false },
       onSelect = {
         visibilityRaw = it.name
-        if (it == FloatingLyricsVisibilityMode.MANUAL_ONLY && !manualVisible) {
-          manualVisible = true
-        }
+        if (it == FloatingLyricsVisibilityMode.MANUAL_ONLY && !manualVisible) manualVisible = true
         showVisibilityDialog = false
       },
       title = "When to show",
@@ -250,60 +306,54 @@ fun FloatingLyricsSettingsScreen(
       valueText = { it.label },
     )
   }
-
   if (showSecondaryDialog) {
     EnumDialog(
       onDismiss = { showSecondaryDialog = false },
-      onSelect = {
-        secondaryRaw = it.name
-        showSecondaryDialog = false
-      },
+      onSelect = { secondaryRaw = it.name; showSecondaryDialog = false },
       title = "Secondary line",
       current = secondaryMode,
       values = FloatingLyricsSecondaryMode.entries,
       valueText = { it.label },
     )
   }
-
   if (showAlignDialog) {
     EnumDialog(
       onDismiss = { showAlignDialog = false },
-      onSelect = {
-        textAlignRaw = it.name
-        showAlignDialog = false
-      },
+      onSelect = { textAlignRaw = it.name; showAlignDialog = false },
       title = "Text alignment",
       current = textAlign,
       values = FloatingLyricsAlign.entries,
       valueText = { it.label },
     )
   }
-
   if (showColorModeDialog) {
     EnumDialog(
       onDismiss = { showColorModeDialog = false },
-      onSelect = {
-        colorModeRaw = it.name
-        showColorModeDialog = false
-      },
+      onSelect = { colorModeRaw = it.name; showColorModeDialog = false },
       title = "Color theme",
       current = colorMode,
       values = FloatingLyricsColorMode.entries,
       valueText = { it.label },
     )
   }
-
   if (showAnchorDialog) {
     EnumDialog(
       onDismiss = { showAnchorDialog = false },
-      onSelect = {
-        anchorPresetRaw = it.name
-        showAnchorDialog = false
-      },
+      onSelect = { anchorPresetRaw = it.name; showAnchorDialog = false },
       title = "Position preset",
       current = anchorPreset,
       values = FloatingLyricsAnchorPreset.entries,
       valueText = { it.label },
+    )
+  }
+  if (showPhysicsDialog) {
+    EnumDialog(
+      onDismiss = { showPhysicsDialog = false },
+      onSelect = { dragPhysicsRaw = it.name; showPhysicsDialog = false },
+      title = "Drag physics feel",
+      current = dragPhysics,
+      values = FloatingLyricsDragPhysics.entries,
+      valueText = { "${it.label} — ${it.subtitle}" },
     )
   }
 
@@ -326,6 +376,7 @@ fun FloatingLyricsSettingsScreen(
     FloatingLyricsPreviewCard(
       style = style,
       secondaryMode = secondaryMode,
+      lineCount = lineCount,
       followShadowing = followShadowing,
       showShadowingMeaning = showShadowingMeaning,
       showShadowingPhase = showShadowingPhase,
@@ -340,11 +391,15 @@ fun FloatingLyricsSettingsScreen(
       customTextColor = Color(customTextColor),
       customBgColor = Color(customBgColor),
       customAccentColor = Color(customAccentColor),
+      liquidGlassEnabled = liquidGlassEnabled,
+      glassHighlight = glassHighlight,
+      glassChromatic = glassChromatic,
+      glassTintStrength = glassTintStrength,
     )
 
     Spacer(Modifier.height(12.dp))
 
-    // Overlay Permission Banner
+    // Overlay Permission Banner (with Android 13+ sideload Restricted Settings helper)
     if (!hasOverlayPermission) {
       Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -364,9 +419,25 @@ fun FloatingLyricsSettingsScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
           )
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+              text =
+                "Seeing \"App was denied access\"? On sideloaded APKs, Android blocks overlay toggles under Restricted Settings. Tap Open App Info → ⋮ (top-right) → Allow restricted settings, then come back and tap Grant permission.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+          }
           Spacer(Modifier.height(10.dp))
-          Button(onClick = { FloatingLyricsPermission.openOverlayPermissionSettings(context) }) {
-            Text(stringResource(R.string.floating_lyrics_grant_permission))
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { FloatingLyricsPermission.openOverlayPermissionSettings(context) }) {
+              Text(stringResource(R.string.floating_lyrics_grant_permission))
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+              OutlinedButton(onClick = { FloatingLyricsPermission.openAppInfoSettings(context) }) {
+                Text("Open App Info")
+              }
+            }
           }
         }
       }
@@ -434,6 +505,117 @@ fun FloatingLyricsSettingsScreen(
               Toast.makeText(context, "Overlay position reset", Toast.LENGTH_SHORT).show()
             },
           ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
+            title = { Text("Reset appearance & overlay settings") },
+            description = { Text("Restore Liquid Glass, style, lines, colors, physics, and layout defaults") },
+            onClick = { showResetConfirm = true },
+          ),
+        ),
+    )
+
+    Spacer(Modifier.height(12.dp))
+
+    // Liquid Glass Optical Controls (reusing Echo Music's AGSL shaders!)
+    Material3SettingsGroup(
+      title = "Liquid Glass",
+      items =
+        listOf(
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null) },
+            title = { Text("Enable Liquid Glass") },
+            description = { Text("Translucent song-themed water surface with AGSL specular rim") },
+            trailingContent = {
+              EchoSwitch(checked = liquidGlassEnabled, onCheckedChange = { liquidGlassEnabled = it })
+            },
+            onClick = { liquidGlassEnabled = !liquidGlassEnabled },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+            title = { Text("Song theme tint blend") },
+            description = {
+              FloatingIntSlider(
+                value = (glassTintStrength * 100f).roundToInt(),
+                range = 0..100,
+                suffix = "%",
+                enabled = liquidGlassEnabled,
+                onCommit = { glassTintStrength = it / 100f },
+              )
+            },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.BlurOn, contentDescription = null) },
+            title = { Text("Glass blur (artwork refraction)") },
+            description = {
+              FloatingIntSlider(
+                value = glassBlurRadiusDp.roundToInt(),
+                range = 0..36,
+                suffix = " dp",
+                enabled = liquidGlassEnabled,
+                onCommit = { glassBlurRadiusDp = it.toFloat() },
+              )
+            },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+            title = { Text("Specular highlight & meniscus") },
+            description = {
+              FloatingIntSlider(
+                value = (glassHighlight * 100f).roundToInt(),
+                range = 0..100,
+                suffix = "%",
+                enabled = liquidGlassEnabled,
+                onCommit = { glassHighlight = it / 100f },
+              )
+            },
+          ),
+          Material3SettingsItem(
+            title = { Text("Chromatic prism rim") },
+            description = { Text("Subtle ice-blue & rose dispersion along the glass edge") },
+            trailingContent = {
+              EchoSwitch(
+                checked = glassChromatic,
+                onCheckedChange = { glassChromatic = it },
+                enabled = liquidGlassEnabled,
+              )
+            },
+            onClick = { if (liquidGlassEnabled) glassChromatic = !glassChromatic },
+          ),
+          Material3SettingsItem(
+            title = { Text("Water depth & inner shadow") },
+            description = { Text("Convex droplet shading along bottom rim") },
+            trailingContent = {
+              EchoSwitch(
+                checked = glassDepth,
+                onCheckedChange = { glassDepth = it },
+                enabled = liquidGlassEnabled,
+              )
+            },
+            onClick = { if (liquidGlassEnabled) glassDepth = !glassDepth },
+          ),
+          Material3SettingsItem(
+            title = { Text("Flowing water shimmer") },
+            description = { Text("Gentle caustic light drift that reacts when you drag") },
+            trailingContent = {
+              EchoSwitch(
+                checked = glassShimmer,
+                onCheckedChange = { glassShimmer = it },
+                enabled = liquidGlassEnabled,
+              )
+            },
+            onClick = { if (liquidGlassEnabled) glassShimmer = !glassShimmer },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.Sync, contentDescription = null) },
+            title = { Text("Sync with Echo Music Liquid Glass") },
+            description = { Text("Copy blur, opacity, chromatic rim & depth from global Glass settings") },
+            onClick = {
+              scope.launch {
+                FloatingLyricsPreferences.syncWithEchoLiquidGlass(context)
+                Toast.makeText(context, "Synced with global Liquid Glass settings", Toast.LENGTH_SHORT).show()
+              }
+            },
+          ),
         ),
     )
 
@@ -449,6 +631,18 @@ fun FloatingLyricsSettingsScreen(
             title = { Text("Overlay style") },
             description = { Text("${style.label} — ${style.subtitle}") },
             onClick = { showStyleDialog = true },
+          ),
+          Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.FormatListNumbered, contentDescription = null) },
+            title = { Text("Lines to display") },
+            description = {
+              FloatingIntSlider(
+                value = lineCount,
+                range = 1..5,
+                suffix = if (lineCount == 1) " ln" else " lns",
+                onCommit = { lineCount = it },
+              )
+            },
           ),
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.OpenWith, contentDescription = null) },
@@ -568,7 +762,7 @@ fun FloatingLyricsSettingsScreen(
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.NotificationsActive, contentDescription = null) },
             title = { Text("Ongoing control notification") },
-            description = { Text("Quick Lock/Unlock, Show/Hide & Off actions (recommended for unlocking pass-through)") },
+            description = { Text("Instant Lock/Unlock, Show/Hide & Off controls from the shade") },
             trailingContent = {
               EchoSwitch(checked = showNotification, onCheckedChange = { showNotification = it })
             },
@@ -756,6 +950,12 @@ fun FloatingLyricsSettingsScreen(
       items =
         listOf(
           Material3SettingsItem(
+            customIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null) },
+            title = { Text("Drag physics feel") },
+            description = { Text("${dragPhysics.label} — ${dragPhysics.subtitle}") },
+            onClick = { showPhysicsDialog = true },
+          ),
+          Material3SettingsItem(
             customIcon = {
               Icon(
                 if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
@@ -766,7 +966,7 @@ fun FloatingLyricsSettingsScreen(
             description = {
               Text(
                 if (locked) "Locked — taps pass straight through to apps below. Unlock here, via notification, or Quick Settings tile."
-                else "Unlocked — drag to move, tap to show quick controls",
+                else "Unlocked — drag to move, tap to open centered lyric-seek controls",
               )
             },
             trailingContent = {
@@ -777,7 +977,7 @@ fun FloatingLyricsSettingsScreen(
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.TouchApp, contentDescription = null) },
             title = { Text("Compact controls on tap") },
-            description = { Text("Show Play/Pause, Prev/Next, Lock, Open App & Hide when tapped") },
+            description = { Text("Show Prev/Next lyric sentence, Play/Pause, Lock, Open App & Hide") },
             trailingContent = {
               EchoSwitch(checked = showControlsOnTap, onCheckedChange = { showControlsOnTap = it })
             },
@@ -786,7 +986,7 @@ fun FloatingLyricsSettingsScreen(
           Material3SettingsItem(
             customIcon = { Icon(Icons.Rounded.OpenWith, contentDescription = null) },
             title = { Text("Snap to edge after dragging") },
-            description = { Text("Align neatly to the left, center, or right after releasing") },
+            description = { Text("Elastically align to left, center, or right after releasing") },
             trailingContent = {
               EchoSwitch(checked = snapToEdge, onCheckedChange = { snapToEdge = it })
             },
@@ -805,7 +1005,6 @@ fun FloatingLyricsSettingsScreen(
 
     Spacer(Modifier.height(12.dp))
 
-    // Tip card about Quick Settings tile
     Surface(
       color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
       shape = RoundedCornerShape(16.dp),
@@ -822,7 +1021,7 @@ fun FloatingLyricsSettingsScreen(
           tint = MaterialTheme.colorScheme.onSecondaryContainer,
         )
         Text(
-          text = "Tip: Add the \"Floating Lyrics\" tile to Android Quick Settings to toggle lyrics or unlock touch pass-through from any app.",
+          text = "Tip: On the player homepage, tap the Floating Lyrics icon to toggle or long-press it to jump straight here. You can also add the \"Floating Lyrics\" Quick Settings tile.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSecondaryContainer,
         )
@@ -847,6 +1046,7 @@ fun FloatingLyricsSettingsScreen(
 private fun FloatingLyricsPreviewCard(
   style: FloatingLyricsStyle,
   secondaryMode: FloatingLyricsSecondaryMode,
+  lineCount: Int,
   followShadowing: Boolean,
   showShadowingMeaning: Boolean,
   showShadowingPhase: Boolean,
@@ -861,6 +1061,10 @@ private fun FloatingLyricsPreviewCard(
   customTextColor: Color,
   customBgColor: Color,
   customAccentColor: Color,
+  liquidGlassEnabled: Boolean,
+  glassHighlight: Float,
+  glassChromatic: Boolean,
+  glassTintStrength: Float,
 ) {
   val isMinimal = style == FloatingLyricsStyle.MINIMAL_TEXT
   val isCapsule = style == FloatingLyricsStyle.CAPSULE
@@ -870,7 +1074,7 @@ private fun FloatingLyricsPreviewCard(
       FloatingLyricsColorMode.LIGHT -> Color(0xFFF6F6F9)
       FloatingLyricsColorMode.DARK -> Color(0xFF121216)
       FloatingLyricsColorMode.CUSTOM -> customBgColor
-      FloatingLyricsColorMode.AUTO_ALBUM_ART -> Color(0xFF1E2238)
+      FloatingLyricsColorMode.AUTO_ALBUM_ART -> Color(0xFF5A1A2B)
     }
   val textColor =
     when (colorMode) {
@@ -882,7 +1086,7 @@ private fun FloatingLyricsPreviewCard(
     when (colorMode) {
       FloatingLyricsColorMode.LIGHT -> Color(0xFF1A73E8)
       FloatingLyricsColorMode.CUSTOM -> customAccentColor
-      else -> Color(0xFF8AB4F8)
+      else -> Color(0xFFA8C7FA)
     }
 
   val shape = RoundedCornerShape(if (isCapsule) 28.dp else cornerRadiusDp.dp)
@@ -899,13 +1103,22 @@ private fun FloatingLyricsPreviewCard(
       FloatingLyricsAlign.RIGHT -> TextAlign.End
     }
 
+  val blendedBg =
+    if (liquidGlassEnabled) {
+      Color(
+        red = (0.06f * (1f - glassTintStrength) + baseBg.red * glassTintStrength),
+        green = (0.09f * (1f - glassTintStrength) + baseBg.green * glassTintStrength),
+        blue = (0.14f * (1f - glassTintStrength) + baseBg.blue * glassTintStrength),
+      )
+    } else baseBg
+
   Box(
     modifier =
       Modifier.fillMaxWidth()
         .clip(RoundedCornerShape(22.dp))
         .background(
           Brush.linearGradient(
-            colors = listOf(Color(0xFF283048), Color(0xFF47576C), Color(0xFF1F2430)),
+            colors = listOf(Color(0xFF283048), Color(0xFF5A4058), Color(0xFF1F2430)),
           ),
         )
         .padding(horizontal = 16.dp, vertical = 22.dp),
@@ -918,34 +1131,58 @@ private fun FloatingLyricsPreviewCard(
             if (isMinimal) Modifier
             else
               Modifier.clip(shape)
-                .background(baseBg.copy(alpha = bgOpacity))
-                .border(1.dp, textColor.copy(alpha = 0.14f), shape)
-                .padding(horizontal = if (isCapsule) 14.dp else 12.dp, vertical = if (isCapsule) 8.dp else 10.dp),
+                .background(
+                  if (liquidGlassEnabled) {
+                    Brush.verticalGradient(
+                      colors = listOf(
+                        blendedBg.copy(alpha = (bgOpacity * 0.92f).coerceIn(0f, 1f)),
+                        blendedBg.copy(alpha = (bgOpacity * 0.72f).coerceIn(0f, 1f)),
+                        Color.Black.copy(alpha = (bgOpacity * 0.85f).coerceIn(0f, 1f)),
+                      ),
+                    )
+                  } else {
+                    Brush.verticalGradient(listOf(baseBg.copy(alpha = bgOpacity), baseBg.copy(alpha = bgOpacity)))
+                  },
+                )
+                .border(
+                  width = if (liquidGlassEnabled) 1.3.dp else 1.dp,
+                  brush =
+                    if (liquidGlassEnabled && glassChromatic) {
+                      Brush.linearGradient(
+                        listOf(
+                          Color(0xFF7BE3FF).copy(alpha = 0.55f * glassHighlight),
+                          Color.White.copy(alpha = 0.35f * glassHighlight),
+                          Color(0xFFFF9EC7).copy(alpha = 0.45f * glassHighlight),
+                        ),
+                      )
+                    } else {
+                      Brush.linearGradient(
+                        listOf(
+                          Color.White.copy(alpha = 0.45f * if (liquidGlassEnabled) glassHighlight else 0.3f),
+                          Color.White.copy(alpha = 0.14f),
+                        ),
+                      )
+                    },
+                  shape = shape,
+                )
+                .padding(horizontal = if (isCapsule) 14.dp else 13.dp, vertical = if (isCapsule) 8.dp else 10.dp),
           ),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (showAlbumArt && !isMinimal) {
           Box(
             modifier =
-              Modifier.size(if (isCapsule) 28.dp else 36.dp)
-                .clip(if (isCapsule) CircleShape else RoundedCornerShape(8.dp))
+              Modifier.size(if (isCapsule) 28.dp else 38.dp)
+                .clip(if (isCapsule) CircleShape else RoundedCornerShape(9.dp))
                 .background(Brush.linearGradient(listOf(accentColor, baseBg))),
             contentAlignment = Alignment.Center,
           ) {
-            Icon(
-              Icons.Rounded.GraphicEq,
-              contentDescription = null,
-              tint = Color.White,
-              modifier = Modifier.size(16.dp),
-            )
+            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
           }
         }
         Column(modifier = Modifier.weight(1f), horizontalAlignment = alignment) {
           if (followShadowing && showShadowingPhase) {
-            Surface(
-              color = accentColor.copy(alpha = 0.18f),
-              shape = RoundedCornerShape(8.dp),
-            ) {
+            Surface(color = accentColor.copy(alpha = 0.18f), shape = RoundedCornerShape(8.dp)) {
               Text(
                 text = "SLOW 0.85x",
                 color = accentColor,
@@ -959,8 +1196,19 @@ private fun FloatingLyricsPreviewCard(
           val shadow =
             if (textShadow || isMinimal) Shadow(color = Color.Black.copy(alpha = 0.7f), offset = Offset(0f, 1.5f), blurRadius = if (isMinimal) 8f else 4f)
             else null
+          if (lineCount >= 3) {
+            Text(
+              text = "Previous line softly faded",
+              color = textColor.copy(alpha = 0.55f),
+              fontSize = (textSizeSp - 3f).coerceAtLeast(9.5f).sp,
+              textAlign = composeAlign,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = MaterialTheme.typography.bodySmall.copy(shadow = shadow),
+            )
+          }
           Text(
-            text = if (wordKaraoke) "Hold on to the night" else "Hold on to the night",
+            text = "I said ooh I'm drowning in the night",
             color = if (wordKaraoke) accentColor else textColor,
             fontSize = (if (isCapsule) (textSizeSp - 1.5f).coerceAtLeast(11f) else textSizeSp).sp,
             fontWeight = FontWeight.Bold,
@@ -971,7 +1219,7 @@ private fun FloatingLyricsPreviewCard(
           )
           val secondarySample =
             when {
-              secondaryMode == FloatingLyricsSecondaryMode.NONE -> null
+              lineCount <= 1 || secondaryMode == FloatingLyricsSecondaryMode.NONE -> null
               followShadowing && showShadowingMeaning -> "Stay hopeful through the hard times"
               secondaryMode == FloatingLyricsSecondaryMode.TRANSLATION -> "Translated line preview"
               secondaryMode == FloatingLyricsSecondaryMode.ROMANIZATION -> "Pronunciation preview"
@@ -983,6 +1231,17 @@ private fun FloatingLyricsPreviewCard(
               text = secondarySample,
               color = textColor.copy(alpha = 0.78f),
               fontSize = (textSizeSp - 2.5f).coerceAtLeast(10f).sp,
+              textAlign = composeAlign,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = MaterialTheme.typography.bodySmall.copy(shadow = shadow),
+            )
+          }
+          if (lineCount >= 4) {
+            Text(
+              text = "Upcoming lyric preview",
+              color = textColor.copy(alpha = 0.55f),
+              fontSize = (textSizeSp - 3f).coerceAtLeast(9.5f).sp,
               textAlign = composeAlign,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
