@@ -28,6 +28,7 @@ import androidx.palette.graphics.Palette
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
+import coil3.size.Precision
 import coil3.toBitmap
 import echo.music.iad1tya.MainActivity
 import echo.music.iad1tya.constants.DataSaverEnabledKey
@@ -650,7 +651,8 @@ object FloatingLyricsManager {
             val req =
               ImageRequest.Builder(ctx)
                 .data(url)
-                .size(160, 160)
+                .size(256, 256)
+                .precision(Precision.EXACT)
                 .allowHardware(false)
                 .build()
             ctx.imageLoader.execute(req).image?.toBitmap()
@@ -868,15 +870,21 @@ object FloatingLyricsManager {
     }
   }
 
-  private fun resolveColors(): Triple<Int, Int, Int> =
-    when (config.colorMode) {
-      FloatingLyricsColorMode.DARK -> Triple(0xFF121216.toInt(), 0xFFFFFFFF.toInt(), 0xFF8AB4F8.toInt())
-      FloatingLyricsColorMode.LIGHT -> Triple(0xFFF6F6F9.toInt(), 0xFF16161C.toInt(), 0xFF1A73E8.toInt())
-      FloatingLyricsColorMode.CUSTOM ->
-        Triple(config.customBgColor, config.customTextColor, config.customAccentColor)
-      FloatingLyricsColorMode.AUTO_ALBUM_ART ->
-        Triple(paletteBgColor, 0xFFFFFFFF.toInt(), paletteAccentColor)
-    }
+  private fun resolveColors(): Triple<Int, Int, Int> {
+    val (baseBg, baseText, baseAccent) =
+      when (config.colorMode) {
+        FloatingLyricsColorMode.DARK -> Triple(0xFF121216.toInt(), 0xFFFFFFFF.toInt(), 0xFF8AB4F8.toInt())
+        FloatingLyricsColorMode.LIGHT -> Triple(0xFFF6F6F9.toInt(), 0xFF16161C.toInt(), 0xFF1A73E8.toInt())
+        FloatingLyricsColorMode.CUSTOM ->
+          Triple(config.customBgColor, config.customTextColor, config.customAccentColor)
+        FloatingLyricsColorMode.AUTO_ALBUM_ART ->
+          Triple(paletteBgColor, 0xFFFFFFFF.toInt(), paletteAccentColor)
+      }
+    if (!config.syncGlobalLiquidGlass) return Triple(baseBg, baseText, baseAccent)
+    val bg = if (config.syncedSurfaceTintColor != 0) config.syncedSurfaceTintColor else baseBg
+    val text = if (config.syncedTextColor != 0) config.syncedTextColor else baseText
+    return Triple(bg, text, baseAccent)
+  }
 
   private fun ensureOverlayViewAttached() {
     if (isViewAttached) return

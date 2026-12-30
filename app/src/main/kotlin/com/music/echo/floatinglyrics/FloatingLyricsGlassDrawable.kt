@@ -142,15 +142,15 @@ class FloatingLyricsGlassDrawable : Drawable() {
       return
     }
 
-    // 1. Translucent liquid glass body blending clear cool water with song theme color
+    // 1. Clear translucent water-glass tint so refracted album artwork & dispersion stay vivid
     val waterNeutral = if (ColorUtils.calculateLuminance(baseColor) > 0.55) 0xFFEAF3FF.toInt() else 0xFF0E141E.toInt()
     val blendedTint = ColorUtils.blendARGB(waterNeutral, baseColor, tintStrength)
-    val topAlpha = (opacity * 215f).toInt().coerceIn(18, 240)
-    val midAlpha = (opacity * 175f).toInt().coerceIn(14, 225)
-    val bottomAlpha = (opacity * 228f).toInt().coerceIn(22, 245)
+    val topAlpha = (opacity * 145f).toInt().coerceIn(10, 210)
+    val midAlpha = (opacity * 96f).toInt().coerceIn(8, 185)
+    val bottomAlpha = (opacity * 165f).toInt().coerceIn(14, 225)
 
-    val topLit = ColorUtils.blendARGB(blendedTint, Color.WHITE, 0.22f * highlightIntensity)
-    val bottomDeep = ColorUtils.blendARGB(blendedTint, Color.BLACK, 0.24f)
+    val topLit = ColorUtils.blendARGB(blendedTint, Color.WHITE, 0.28f * highlightIntensity)
+    val bottomDeep = ColorUtils.blendARGB(blendedTint, Color.BLACK, 0.18f)
 
     canvas.save()
     canvas.clipPath(clipPath)
@@ -171,6 +171,22 @@ class FloatingLyricsGlassDrawable : Drawable() {
       )
     canvas.drawRect(boundsF, basePaint)
 
+    // Soft radial readability veil centered behind lyrics so edges remain crystal-clear for lens refraction
+    val veilAlpha = (opacity * 78f + 16f).toInt().coerceIn(12, 92)
+    causticPaint.shader =
+      RadialGradient(
+        w * 0.5f,
+        h * 0.5f,
+        maxOf(w * 0.48f, h * 0.9f),
+        intArrayOf(
+          ColorUtils.setAlphaComponent(waterNeutral, veilAlpha),
+          Color.TRANSPARENT,
+        ),
+        floatArrayOf(0f, 1f),
+        Shader.TileMode.CLAMP,
+      )
+    canvas.drawRect(boundsF, causticPaint)
+
     // 2. Flowing water caustic / specular light pocket reacting to drag angle & gentle drift
     val waveX =
       if (shimmerEnabled) {
@@ -180,13 +196,13 @@ class FloatingLyricsGlassDrawable : Drawable() {
       }
     val waveY =
       if (shimmerEnabled) {
-        h * (0.28f + 0.14f * cos((shimmerPhaseRad * 0.7f).toDouble()).toFloat())
+        h * (0.24f + 0.16f * cos((shimmerPhaseRad * 0.7f).toDouble()).toFloat())
       } else {
-        h * 0.22f
+        h * 0.2f
       }
-    val causticRadius = maxOf(w * 0.52f, h * 1.4f)
-    val causticAlpha = (85f * highlightIntensity).toInt().coerceIn(0, 120)
-    val causticColor = ColorUtils.blendARGB(Color.WHITE, accentColor, 0.32f)
+    val causticRadius = maxOf(w * 0.46f, h * 1.25f)
+    val causticAlpha = (96f * highlightIntensity).toInt().coerceIn(0, 128)
+    val causticColor = ColorUtils.blendARGB(Color.WHITE, accentColor, 0.26f)
     causticPaint.shader =
       RadialGradient(
         waveX,
@@ -194,16 +210,16 @@ class FloatingLyricsGlassDrawable : Drawable() {
         causticRadius,
         intArrayOf(
           ColorUtils.setAlphaComponent(causticColor, causticAlpha),
-          ColorUtils.setAlphaComponent(accentColor, (causticAlpha * 0.32f).toInt()),
+          ColorUtils.setAlphaComponent(accentColor, (causticAlpha * 0.28f).toInt()),
           Color.TRANSPARENT,
         ),
-        floatArrayOf(0f, 0.45f, 1f),
+        floatArrayOf(0f, 0.42f, 1f),
         Shader.TileMode.CLAMP,
       )
     canvas.drawRect(boundsF, causticPaint)
 
-    // 3. Convex droplet inner top meniscus sheen
-    val meniscusH = (h * 0.46f).coerceAtLeast(16f)
+    // 3. Convex droplet inner top meniscus sheen + crisp gloss lip
+    val meniscusH = (h * 0.42f).coerceAtLeast(14f)
     meniscusPaint.shader =
       LinearGradient(
         0f,
@@ -211,18 +227,18 @@ class FloatingLyricsGlassDrawable : Drawable() {
         0f,
         meniscusH,
         intArrayOf(
-          ColorUtils.setAlphaComponent(Color.WHITE, (76f * highlightIntensity).toInt().coerceIn(0, 96)),
-          ColorUtils.setAlphaComponent(Color.WHITE, (18f * highlightIntensity).toInt().coerceIn(0, 28)),
+          ColorUtils.setAlphaComponent(Color.WHITE, (108f * highlightIntensity).toInt().coerceIn(0, 128)),
+          ColorUtils.setAlphaComponent(Color.WHITE, (24f * highlightIntensity).toInt().coerceIn(0, 36)),
           Color.TRANSPARENT,
         ),
-        floatArrayOf(0f, 0.42f, 1f),
+        floatArrayOf(0f, 0.34f, 1f),
         Shader.TileMode.CLAMP,
       )
     canvas.drawRect(boundsF.left, boundsF.top, boundsF.right, boundsF.top + meniscusH, meniscusPaint)
 
-    // 4. Water depth bottom inner shadow
+    // 4. Water depth bottom inner shadow & subtle counter-reflection lip
     if (depthEnabled) {
-      val depthH = (h * 0.44f).coerceAtLeast(14f)
+      val depthH = (h * 0.36f).coerceAtLeast(12f)
       depthPaint.shader =
         LinearGradient(
           0f,
@@ -231,7 +247,7 @@ class FloatingLyricsGlassDrawable : Drawable() {
           boundsF.bottom,
           intArrayOf(
             Color.TRANSPARENT,
-            ColorUtils.setAlphaComponent(Color.BLACK, 64),
+            ColorUtils.setAlphaComponent(Color.BLACK, 52),
           ),
           floatArrayOf(0f, 1f),
           Shader.TileMode.CLAMP,
@@ -243,8 +259,8 @@ class FloatingLyricsGlassDrawable : Drawable() {
 
     // 5. Optional Chromatic Aberration prism rim (cyan/ice top-left -> rose/warm bottom-right)
     if (chromaticEnabled) {
-      val inset = strokeWidthPx * 0.9f
-      chromaPaint.strokeWidth = strokeWidthPx * 1.1f
+      val inset = strokeWidthPx * 0.85f
+      chromaPaint.strokeWidth = strokeWidthPx * 1.15f
       chromaPaint.shader =
         LinearGradient(
           0f,
@@ -252,9 +268,9 @@ class FloatingLyricsGlassDrawable : Drawable() {
           w,
           h,
           intArrayOf(
-            ColorUtils.setAlphaComponent(0xFF7BE3FF.toInt(), (115f * highlightIntensity).toInt()),
-            ColorUtils.setAlphaComponent(Color.WHITE, (28f * highlightIntensity).toInt()),
-            ColorUtils.setAlphaComponent(0xFFFF9EC7.toInt(), (95f * highlightIntensity).toInt()),
+            ColorUtils.setAlphaComponent(0xFF7BE3FF.toInt(), (138f * highlightIntensity).toInt()),
+            ColorUtils.setAlphaComponent(Color.WHITE, (36f * highlightIntensity).toInt()),
+            ColorUtils.setAlphaComponent(0xFFFF9EC7.toInt(), (115f * highlightIntensity).toInt()),
           ),
           floatArrayOf(0f, 0.5f, 1f),
           Shader.TileMode.CLAMP,

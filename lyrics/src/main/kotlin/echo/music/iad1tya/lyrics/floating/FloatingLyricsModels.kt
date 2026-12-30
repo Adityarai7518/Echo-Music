@@ -85,7 +85,7 @@ data class FloatingLyricsConfig(
   val wordKaraoke: Boolean = true,
   val textSizeSp: Float = 15f,
   val widthPercent: Int = 90,
-  val bgOpacity: Float = 0.62f,
+  val bgOpacity: Float = 0.44f,
   val cornerRadiusDp: Float = 22f,
   val textAlign: FloatingLyricsAlign = FloatingLyricsAlign.CENTER,
   val textShadow: Boolean = true,
@@ -103,14 +103,21 @@ data class FloatingLyricsConfig(
   val posY: Int = 160,
   val anchorPreset: FloatingLyricsAnchorPreset = FloatingLyricsAnchorPreset.TOP_CENTER,
   val manualVisible: Boolean = true,
-  // Liquid Glass optical settings (uses Echo Music's AGSL highlight shaders on API 33+)
+  // Liquid Glass optical settings (reuses Echo Music's AGSL refraction & highlight shaders on API 33+)
   val liquidGlassEnabled: Boolean = true,
-  val glassBlurRadiusDp: Float = 18f,
-  val glassTintStrength: Float = 0.58f,
-  val glassHighlightIntensity: Float = 0.68f,
+  val syncGlobalLiquidGlass: Boolean = false,
+  val glassVibrancy: Float = 1f,
+  val glassBlurRadiusDp: Float = 6f,
+  val glassLensHeight: Float = 0.5f,
+  val glassLensAmount: Float = 0.5f,
+  val glassTintStrength: Float = 0.48f,
+  val glassHighlightIntensity: Float = 0.72f,
   val glassChromaticAberration: Boolean = true,
   val glassDepthEffect: Boolean = true,
   val glassShimmer: Boolean = true,
+  // Optional overrides populated live when syncGlobalLiquidGlass is enabled (0 = auto)
+  val syncedSurfaceTintColor: Int = 0,
+  val syncedTextColor: Int = 0,
 ) {
   companion object {
     fun <E : Enum<E>> parseEnum(raw: String?, entries: List<E>, default: E): E =

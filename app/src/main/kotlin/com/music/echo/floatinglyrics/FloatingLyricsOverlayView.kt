@@ -5,8 +5,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Outline
 import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -39,6 +42,10 @@ import echo.music.iad1tya.lyrics.floating.FloatingLyricsDragPhysics
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsRenderState
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsResolver
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsStyle
+import echo.music.iad1tya.ui.component.LENS_MAX_DP
+import echo.music.iad1tya.ui.component.backdrop.internal.RoundedRectRefractionShaderString
+import echo.music.iad1tya.ui.component.backdrop.internal.RoundedRectRefractionWithDispersionShaderString
+import echo.music.iad1tya.ui.component.glassSaturation
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -106,8 +113,10 @@ class FloatingLyricsOverlayView(
   private var lastAfterLines: List<String> = emptyList()
   private var lastStyle: FloatingLyricsStyle? = null
   private var lastCornerRadiusDp: Float = -1f
-  private var lastAppliedBlurDp: Float = -1f
+  private var lastOpticalKey: String = ""
   private var lastArtBitmap: Bitmap? = null
+  private var refractionShader: Any? = null
+  private var refractionDispersionShader: Any? = null
 
   private var downRawX = 0f
   private var downRawY = 0f
@@ -124,30 +133,78 @@ class FloatingLyricsOverlayView(
     setControlsExpanded(false)
   }
 
+  /**
+   * Custom FrameLayout that prevents backdrop layers ([glassArtBackdrop], [glassLayerView])
+   * from inflating the overlay window height when measured with WRAP_CONTENT (classic Android
+   * ImageView + MATCH_PARENT trap that can expand an overlay across the whole screen!).
+   */
+  private inner class OverlayCardFrameLayout(context: Context) : FrameLayout(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+      val contentChild = cardContainer
+      measureChildWithMargins(contentChild, widthMeasureSpec, 0, heightMeasureSpec, 0)
+      val measuredW =
+        resolveSize(
+          contentChild.measuredWidth + paddingLeft + paddingRight,
+          widthMeasureSpec,
+        )
+      val maxAllowedH =
+        (context.resources.displayMetrics.heightPixels * 0.45f).toInt().coerceAtLeast(dp(120))
+      val rawContentH = contentChild.measuredHeight + paddingTop + paddingBottom
+      val measuredH = resolveSize(rawContentH.coerceAtMost(maxAllowedH), heightMeasureSpec)
+
+      val exactW = MeasureSpec.makeMeasureSpec((measuredW - paddingLeft - paddingRight).coerceAtLeast(0), MeasureSpec.EXACTLY)
+      val exactH = MeasureSpec.makeMeasureSpec((measuredH - paddingTop - paddingBottom).coerceAtLeast(0), MeasureSpec.EXACTLY)
+
+      glassArtBackdrop.measure(exactW, exactH)
+      glassLayerView.measure(exactW, exactH)
+      if (progressBar.visibility != View.GONE) {
+        progressBar.measure(exactW, MeasureSpec.makeMeasureSpec(dp(3), MeasureSpec.EXACTLY))
+      }
+      setMeasuredDimension(measuredW, measuredH)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+      super.onSizeChanged(w, h, oldw, oldh)
+      if (w > 1 && h > 1) {
+        post { applyOpticalRenderEffect(w, h) }
+      }
+    }
+  }
+
   init {
     clipChildren = false
     clipToPadding = false
     // Breathing room so water tilt / rubber bounce never clips at the WindowManager surface edge
     setPadding(dp(6), dp(6), dp(6), dp(6))
 
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      refractionShader = runCatching { RuntimeShader(RoundedRectRefractionShaderString) }.getOrNull()
+      refractionDispersionShader =
+        runCatching { RuntimeShader(RoundedRectRefractionWithDispersionShaderString) }.getOrNull()
+    }
+
+    val roundedOutline =
+      object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+          val r = currentCornerRadiusPx(view.height.toFloat())
+          outline.setRoundRect(0, 0, view.width, view.height, r)
+        }
+      }
+
     cardFrame =
-      FrameLayout(context).apply {
+      OverlayCardFrameLayout(context).apply {
         clipChildren = true
         clipToPadding = true
         clipToOutline = true
-        outlineProvider =
-          object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) {
-              val r = currentCornerRadiusPx(view.height.toFloat())
-              outline.setRoundRect(0, 0, view.width, view.height, r)
-            }
-          }
+        outlineProvider = roundedOutline
       }
 
     glassArtBackdrop =
       ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
-        alpha = 0.42f
+        clipToOutline = true
+        outlineProvider = roundedOutline
+        alpha = 0.88f
         visibility = View.GONE
       }
 
@@ -399,29 +456,29 @@ class FloatingLyricsOverlayView(
         depthEnabled = cfg.glassDepthEffect,
         shimmerEnabled = cfg.glassShimmer,
       )
-      // Subtle blurred song artwork under the liquid glass body for real submerged-color depth
-      val showArtBacking = useGlass && lastArtBitmap != null && effectiveAlpha > 0.08f
+      // Real Echo Music Liquid Glass optical backdrop (Vibrancy + Blur + AGSL Lens Refraction/Dispersion)
+      // Strictly scoped inside cardFrame so other apps behind the overlay are never blurred.
+      val showArtBacking = useGlass && lastArtBitmap != null
       glassArtBackdrop.visibility = if (showArtBacking) View.VISIBLE else View.GONE
       if (showArtBacking) {
-        glassArtBackdrop.alpha = (0.34f * cfg.glassTintStrength + 0.14f).coerceIn(0.12f, 0.52f)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && lastAppliedBlurDp != cfg.glassBlurRadiusDp) {
-          lastAppliedBlurDp = cfg.glassBlurRadiusDp
-          val blurPx = dpF(cfg.glassBlurRadiusDp.coerceIn(0f, 36f))
-          glassArtBackdrop.setRenderEffect(
-            if (blurPx > 0.5f) RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
-            else null,
-          )
+        glassArtBackdrop.alpha = (0.58f + 0.30f * (1f - effectiveAlpha)).coerceIn(0.48f, 0.90f)
+        if (cardFrame.width > 1 && cardFrame.height > 1) {
+          applyOpticalRenderEffect(cardFrame.width, cardFrame.height)
         }
+      } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        glassArtBackdrop.setRenderEffect(null)
+        lastOpticalKey = ""
       }
       val padH = if (isCapsule) dp(14) else dp(13)
       val padV = if (isCapsule) dp(8) else dp(10)
       cardContainer.setPadding(padH, padV, padH, padV)
-      cardFrame.elevation = if (effectiveAlpha > 0.08f) dpF(8f) else 0f
+      cardFrame.elevation = if (effectiveAlpha > 0.08f || showArtBacking) dpF(8f) else 0f
     }
 
     if (lastStyle != cfg.style || lastCornerRadiusDp != cfg.cornerRadiusDp) {
       cardFrame.invalidateOutline()
       albumArtView.invalidateOutline()
+      glassArtBackdrop.invalidateOutline()
     }
     lastStyle = cfg.style
     lastCornerRadiusDp = cfg.cornerRadiusDp
@@ -909,6 +966,91 @@ class FloatingLyricsOverlayView(
     velocityTracker?.recycle()
     velocityTracker = null
     super.onDetachedFromWindow()
+  }
+
+  /**
+   * Chains Echo Music's real Liquid Glass RenderEffect pipeline directly onto [glassArtBackdrop]:
+   * Vibrancy (saturation) -> Blur (exact dp, 0 = crystal clear) -> AGSL Lens Refraction
+   * (with optional 7-band chromatic dispersion & depth effect on API 33+).
+   */
+  private fun applyOpticalRenderEffect(w: Int, h: Int) {
+    if (w <= 1 || h <= 1) return
+    val cfg = currentConfig
+    val useGlass = cfg.liquidGlassEnabled && (cfg.style != FloatingLyricsStyle.MINIMAL_TEXT || controlsExpanded)
+    if (!useGlass || lastArtBitmap == null) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        glassArtBackdrop.setRenderEffect(null)
+      } else {
+        glassArtBackdrop.colorFilter = null
+      }
+      lastOpticalKey = ""
+      return
+    }
+
+    val radiusPx = currentCornerRadiusPx(h.toFloat()).coerceIn(0f, minOf(w, h) / 2f)
+    val saturation = glassSaturation(cfg.glassVibrancy)
+    val blurDp = cfg.glassBlurRadiusDp.coerceIn(0f, 36f)
+    val lensHeightFrac = cfg.glassLensHeight.coerceIn(0f, 1f)
+    val lensAmountFrac = cfg.glassLensAmount.coerceIn(0f, 1f)
+    val key =
+      "$w|$h|${radiusPx.toInt()}|${"%.2f".format(saturation)}|${"%.1f".format(blurDp)}|${"%.2f".format(lensHeightFrac)}|${"%.2f".format(lensAmountFrac)}|${cfg.glassChromaticAberration}|${cfg.glassDepthEffect}"
+    if (key == lastOpticalKey) return
+    lastOpticalKey = key
+
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      glassArtBackdrop.colorFilter =
+        if (abs(saturation - 1f) > 0.01f) {
+          ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(saturation) })
+        } else {
+          null
+        }
+      return
+    }
+
+    glassArtBackdrop.colorFilter = null
+    var effect: RenderEffect? = null
+
+    if (abs(saturation - 1f) > 0.01f) {
+      val cm = ColorMatrix().apply { setSaturation(saturation) }
+      effect = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(cm))
+    }
+
+    val blurPx = dpF(blurDp)
+    if (blurPx > 0.5f) {
+      val blurEffect = RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
+      effect = if (effect != null) RenderEffect.createChainEffect(blurEffect, effect) else blurEffect
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && lensHeightFrac > 0.01f && lensAmountFrac > 0.01f) {
+      val shaderObj =
+        if (cfg.glassChromaticAberration) refractionDispersionShader ?: refractionShader
+        else refractionShader
+      if (shaderObj is RuntimeShader) {
+        val wf = w.toFloat()
+        val hf = h.toFloat()
+        val maxHalf = minOf(wf, hf) * 0.5f
+        val refractionHeightPx = dpF(lensHeightFrac * LENS_MAX_DP).coerceIn(1f, maxHalf)
+        val refractionAmountPx = dpF(lensAmountFrac * LENS_MAX_DP).coerceIn(0f, maxHalf * 1.4f)
+        val lensEffect =
+          runCatching {
+            shaderObj.setFloatUniform("size", wf, hf)
+            shaderObj.setFloatUniform("offset", 0f, 0f)
+            shaderObj.setFloatUniform("cornerRadii", radiusPx, radiusPx, radiusPx, radiusPx)
+            shaderObj.setFloatUniform("refractionHeight", refractionHeightPx)
+            shaderObj.setFloatUniform("refractionAmount", -refractionAmountPx)
+            shaderObj.setFloatUniform("depthEffect", if (cfg.glassDepthEffect) 1f else 0f)
+            if (cfg.glassChromaticAberration && shaderObj === refractionDispersionShader) {
+              shaderObj.setFloatUniform("chromaticAberration", 1f)
+            }
+            RenderEffect.createRuntimeShaderEffect(shaderObj, "content")
+          }.getOrNull()
+        if (lensEffect != null) {
+          effect = if (effect != null) RenderEffect.createChainEffect(lensEffect, effect) else lensEffect
+        }
+      }
+    }
+
+    glassArtBackdrop.setRenderEffect(effect)
   }
 
   private fun dp(value: Int): Int = (value * density).toInt()

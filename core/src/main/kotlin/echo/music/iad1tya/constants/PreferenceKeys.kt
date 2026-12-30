@@ -657,6 +657,10 @@ val FloatingLyricsGlassHighlightKey = floatPreferencesKey("floatingLyricsGlassHi
 val FloatingLyricsGlassChromaticKey = booleanPreferencesKey("floatingLyricsGlassChromatic")
 val FloatingLyricsGlassDepthKey = booleanPreferencesKey("floatingLyricsGlassDepth")
 val FloatingLyricsGlassShimmerKey = booleanPreferencesKey("floatingLyricsGlassShimmer")
+val FloatingLyricsSyncGlobalGlassKey = booleanPreferencesKey("floatingLyricsSyncGlobalGlass")
+val FloatingLyricsGlassVibrancyKey = floatPreferencesKey("floatingLyricsGlassVibrancy")
+val FloatingLyricsGlassLensHeightKey = floatPreferencesKey("floatingLyricsGlassLensHeight")
+val FloatingLyricsGlassLensAmountKey = floatPreferencesKey("floatingLyricsGlassLensAmount")
 
 val LyricsAnimationStyleKey = stringPreferencesKey("lyricsAnimationStyle")
 

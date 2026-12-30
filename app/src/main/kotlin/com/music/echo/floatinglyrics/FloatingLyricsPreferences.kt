@@ -20,8 +20,11 @@ import echo.music.iad1tya.constants.FloatingLyricsGlassBlurRadiusKey
 import echo.music.iad1tya.constants.FloatingLyricsGlassChromaticKey
 import echo.music.iad1tya.constants.FloatingLyricsGlassDepthKey
 import echo.music.iad1tya.constants.FloatingLyricsGlassHighlightKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassLensAmountKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassLensHeightKey
 import echo.music.iad1tya.constants.FloatingLyricsGlassShimmerKey
 import echo.music.iad1tya.constants.FloatingLyricsGlassTintStrengthKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassVibrancyKey
 import echo.music.iad1tya.constants.FloatingLyricsHideInstrumentalKey
 import echo.music.iad1tya.constants.FloatingLyricsHideLandscapeKey
 import echo.music.iad1tya.constants.FloatingLyricsHideNoLyricsKey
@@ -42,6 +45,7 @@ import echo.music.iad1tya.constants.FloatingLyricsShowShadowingPhaseKey
 import echo.music.iad1tya.constants.FloatingLyricsShowTitleFallbackKey
 import echo.music.iad1tya.constants.FloatingLyricsSnapToEdgeKey
 import echo.music.iad1tya.constants.FloatingLyricsStyleKey
+import echo.music.iad1tya.constants.FloatingLyricsSyncGlobalGlassKey
 import echo.music.iad1tya.constants.FloatingLyricsTextAlignKey
 import echo.music.iad1tya.constants.FloatingLyricsTextShadowKey
 import echo.music.iad1tya.constants.FloatingLyricsTextSizeSpKey
@@ -51,7 +55,12 @@ import echo.music.iad1tya.constants.FloatingLyricsWordKaraokeKey
 import echo.music.iad1tya.constants.LiquidGlassBlurRadiusKey
 import echo.music.iad1tya.constants.LiquidGlassChromaticAberrationKey
 import echo.music.iad1tya.constants.LiquidGlassDepthEffectKey
+import echo.music.iad1tya.constants.LiquidGlassLensAmountKey
+import echo.music.iad1tya.constants.LiquidGlassLensHeightKey
 import echo.music.iad1tya.constants.LiquidGlassSurfaceOpacityKey
+import echo.music.iad1tya.constants.LiquidGlassSurfaceTintColorKey
+import echo.music.iad1tya.constants.LiquidGlassTextColorKey
+import echo.music.iad1tya.constants.LiquidGlassVibrancyKey
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsAlign
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsAnchorPreset
 import echo.music.iad1tya.lyrics.floating.FloatingLyricsColorMode
@@ -66,6 +75,34 @@ object FloatingLyricsPreferences {
 
   fun readConfig(prefs: Preferences): FloatingLyricsConfig {
     val default = FloatingLyricsConfig()
+    val syncGlobal = prefs[FloatingLyricsSyncGlobalGlassKey] ?: default.syncGlobalLiquidGlass
+
+    val effectiveVibrancy =
+      if (syncGlobal) (prefs[LiquidGlassVibrancyKey] ?: 1f).coerceIn(0f, 2f)
+      else (prefs[FloatingLyricsGlassVibrancyKey] ?: default.glassVibrancy).coerceIn(0f, 2f)
+    val effectiveBlur =
+      if (syncGlobal) (prefs[LiquidGlassBlurRadiusKey] ?: 8f).coerceIn(0f, 36f)
+      else (prefs[FloatingLyricsGlassBlurRadiusKey] ?: default.glassBlurRadiusDp).coerceIn(0f, 36f)
+    val effectiveLensHeight =
+      if (syncGlobal) (prefs[LiquidGlassLensHeightKey] ?: 0.5f).coerceIn(0f, 1f)
+      else (prefs[FloatingLyricsGlassLensHeightKey] ?: default.glassLensHeight).coerceIn(0f, 1f)
+    val effectiveLensAmount =
+      if (syncGlobal) (prefs[LiquidGlassLensAmountKey] ?: 0.5f).coerceIn(0f, 1f)
+      else (prefs[FloatingLyricsGlassLensAmountKey] ?: default.glassLensAmount).coerceIn(0f, 1f)
+    val effectiveChromatic =
+      if (syncGlobal) (prefs[LiquidGlassChromaticAberrationKey] ?: true)
+      else (prefs[FloatingLyricsGlassChromaticKey] ?: default.glassChromaticAberration)
+    val effectiveDepth =
+      if (syncGlobal) (prefs[LiquidGlassDepthEffectKey] ?: true)
+      else (prefs[FloatingLyricsGlassDepthKey] ?: default.glassDepthEffect)
+    val effectiveOpacity =
+      if (syncGlobal) (prefs[LiquidGlassSurfaceOpacityKey] ?: 0.4f).coerceIn(0f, 1f)
+      else (prefs[FloatingLyricsBgOpacityKey] ?: default.bgOpacity).coerceIn(0f, 1f)
+    val effectiveTintOverride =
+      if (syncGlobal) (prefs[LiquidGlassSurfaceTintColorKey] ?: 0) else 0
+    val effectiveTextOverride =
+      if (syncGlobal) (prefs[LiquidGlassTextColorKey] ?: 0) else 0
+
     return FloatingLyricsConfig(
       enabled = prefs[FloatingLyricsEnabledKey] ?: default.enabled,
       style =
@@ -106,7 +143,7 @@ object FloatingLyricsPreferences {
         (prefs[FloatingLyricsTextSizeSpKey] ?: default.textSizeSp).coerceIn(11f, 26f),
       widthPercent =
         (prefs[FloatingLyricsWidthPercentKey] ?: default.widthPercent).coerceIn(45, 100),
-      bgOpacity = (prefs[FloatingLyricsBgOpacityKey] ?: default.bgOpacity).coerceIn(0f, 1f),
+      bgOpacity = effectiveOpacity,
       cornerRadiusDp =
         (prefs[FloatingLyricsCornerRadiusDpKey] ?: default.cornerRadiusDp).coerceIn(0f, 32f),
       textAlign =
@@ -147,16 +184,20 @@ object FloatingLyricsPreferences {
       manualVisible = prefs[FloatingLyricsManualVisibleKey] ?: default.manualVisible,
       liquidGlassEnabled =
         prefs[FloatingLyricsLiquidGlassEnabledKey] ?: default.liquidGlassEnabled,
-      glassBlurRadiusDp =
-        (prefs[FloatingLyricsGlassBlurRadiusKey] ?: default.glassBlurRadiusDp).coerceIn(0f, 36f),
+      syncGlobalLiquidGlass = syncGlobal,
+      glassVibrancy = effectiveVibrancy,
+      glassBlurRadiusDp = effectiveBlur,
+      glassLensHeight = effectiveLensHeight,
+      glassLensAmount = effectiveLensAmount,
       glassTintStrength =
         (prefs[FloatingLyricsGlassTintStrengthKey] ?: default.glassTintStrength).coerceIn(0f, 1f),
       glassHighlightIntensity =
         (prefs[FloatingLyricsGlassHighlightKey] ?: default.glassHighlightIntensity).coerceIn(0f, 1f),
-      glassChromaticAberration =
-        prefs[FloatingLyricsGlassChromaticKey] ?: default.glassChromaticAberration,
-      glassDepthEffect = prefs[FloatingLyricsGlassDepthKey] ?: default.glassDepthEffect,
+      glassChromaticAberration = effectiveChromatic,
+      glassDepthEffect = effectiveDepth,
       glassShimmer = prefs[FloatingLyricsGlassShimmerKey] ?: default.glassShimmer,
+      syncedSurfaceTintColor = effectiveTintOverride,
+      syncedTextColor = effectiveTextOverride,
     )
   }
 
@@ -203,7 +244,11 @@ object FloatingLyricsPreferences {
       prefs[FloatingLyricsPosYKey] = (72 * context.resources.displayMetrics.density).toInt()
       prefs[FloatingLyricsManualVisibleKey] = true
       prefs[FloatingLyricsLiquidGlassEnabledKey] = d.liquidGlassEnabled
+      prefs[FloatingLyricsSyncGlobalGlassKey] = d.syncGlobalLiquidGlass
+      prefs[FloatingLyricsGlassVibrancyKey] = d.glassVibrancy
       prefs[FloatingLyricsGlassBlurRadiusKey] = d.glassBlurRadiusDp
+      prefs[FloatingLyricsGlassLensHeightKey] = d.glassLensHeight
+      prefs[FloatingLyricsGlassLensAmountKey] = d.glassLensAmount
       prefs[FloatingLyricsGlassTintStrengthKey] = d.glassTintStrength
       prefs[FloatingLyricsGlassHighlightKey] = d.glassHighlightIntensity
       prefs[FloatingLyricsGlassChromaticKey] = d.glassChromaticAberration
@@ -212,15 +257,28 @@ object FloatingLyricsPreferences {
     }
   }
 
-  suspend fun syncWithEchoLiquidGlass(context: Context) {
+  /**
+   * Copies all current global Liquid Glass (Beta) parameters directly into Floating Lyrics
+   * (preserving exact values — e.g. blur 0 stays 0) and optionally enables live sync.
+   */
+  suspend fun syncWithEchoLiquidGlass(context: Context, enableLiveSync: Boolean = true) {
     edit(context) { prefs ->
       prefs[FloatingLyricsLiquidGlassEnabledKey] = true
+      prefs[FloatingLyricsSyncGlobalGlassKey] = enableLiveSync
+      prefs[FloatingLyricsGlassVibrancyKey] =
+        (prefs[LiquidGlassVibrancyKey] ?: 1f).coerceIn(0f, 2f)
       prefs[FloatingLyricsGlassBlurRadiusKey] =
-        ((prefs[LiquidGlassBlurRadiusKey] ?: 8f) * 2f).coerceIn(4f, 36f)
+        (prefs[LiquidGlassBlurRadiusKey] ?: 8f).coerceIn(0f, 36f)
+      prefs[FloatingLyricsGlassLensHeightKey] =
+        (prefs[LiquidGlassLensHeightKey] ?: 0.5f).coerceIn(0f, 1f)
+      prefs[FloatingLyricsGlassLensAmountKey] =
+        (prefs[LiquidGlassLensAmountKey] ?: 0.5f).coerceIn(0f, 1f)
       prefs[FloatingLyricsBgOpacityKey] =
-        (prefs[LiquidGlassSurfaceOpacityKey] ?: 0.4f).coerceIn(0.18f, 0.9f)
-      prefs[FloatingLyricsGlassChromaticKey] = prefs[LiquidGlassChromaticAberrationKey] ?: true
-      prefs[FloatingLyricsGlassDepthKey] = prefs[LiquidGlassDepthEffectKey] ?: true
+        (prefs[LiquidGlassSurfaceOpacityKey] ?: 0.4f).coerceIn(0f, 1f)
+      prefs[FloatingLyricsGlassChromaticKey] =
+        prefs[LiquidGlassChromaticAberrationKey] ?: true
+      prefs[FloatingLyricsGlassDepthKey] =
+        prefs[LiquidGlassDepthEffectKey] ?: true
     }
   }
 }

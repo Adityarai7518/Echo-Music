@@ -114,8 +114,11 @@ import echo.music.iad1tya.constants.FloatingLyricsGlassBlurRadiusKey
 import echo.music.iad1tya.constants.FloatingLyricsGlassChromaticKey
 import echo.music.iad1tya.constants.FloatingLyricsGlassDepthKey
 import echo.music.iad1tya.constants.FloatingLyricsGlassHighlightKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassLensAmountKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassLensHeightKey
 import echo.music.iad1tya.constants.FloatingLyricsGlassShimmerKey
 import echo.music.iad1tya.constants.FloatingLyricsGlassTintStrengthKey
+import echo.music.iad1tya.constants.FloatingLyricsGlassVibrancyKey
 import echo.music.iad1tya.constants.FloatingLyricsHideInstrumentalKey
 import echo.music.iad1tya.constants.FloatingLyricsHideLandscapeKey
 import echo.music.iad1tya.constants.FloatingLyricsHideNoLyricsKey
@@ -134,12 +137,20 @@ import echo.music.iad1tya.constants.FloatingLyricsShowShadowingPhaseKey
 import echo.music.iad1tya.constants.FloatingLyricsShowTitleFallbackKey
 import echo.music.iad1tya.constants.FloatingLyricsSnapToEdgeKey
 import echo.music.iad1tya.constants.FloatingLyricsStyleKey
+import echo.music.iad1tya.constants.FloatingLyricsSyncGlobalGlassKey
 import echo.music.iad1tya.constants.FloatingLyricsTextAlignKey
 import echo.music.iad1tya.constants.FloatingLyricsTextShadowKey
 import echo.music.iad1tya.constants.FloatingLyricsTextSizeSpKey
 import echo.music.iad1tya.constants.FloatingLyricsVisibilityModeKey
 import echo.music.iad1tya.constants.FloatingLyricsWidthPercentKey
 import echo.music.iad1tya.constants.FloatingLyricsWordKaraokeKey
+import echo.music.iad1tya.constants.LiquidGlassBlurRadiusKey
+import echo.music.iad1tya.constants.LiquidGlassChromaticAberrationKey
+import echo.music.iad1tya.constants.LiquidGlassDepthEffectKey
+import echo.music.iad1tya.constants.LiquidGlassLensAmountKey
+import echo.music.iad1tya.constants.LiquidGlassLensHeightKey
+import echo.music.iad1tya.constants.LiquidGlassSurfaceOpacityKey
+import echo.music.iad1tya.constants.LiquidGlassVibrancyKey
 import echo.music.iad1tya.floatinglyrics.FloatingLyricsManager
 import echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission
 import echo.music.iad1tya.floatinglyrics.FloatingLyricsPreferences
@@ -228,14 +239,34 @@ fun FloatingLyricsSettingsScreen(
   var anchorPresetRaw by rememberPreference(FloatingLyricsAnchorPresetKey, FloatingLyricsAnchorPreset.TOP_CENTER.name)
   var manualVisible by rememberPreference(FloatingLyricsManualVisibleKey, true)
 
-  // Liquid Glass settings
+  // Liquid Glass settings (optionally live-linked to Echo Music's Liquid Glass (Beta) screen)
   var liquidGlassEnabled by rememberPreference(FloatingLyricsLiquidGlassEnabledKey, true)
-  var glassBlurRadiusDp by rememberPreference(FloatingLyricsGlassBlurRadiusKey, 18f)
-  var glassTintStrength by rememberPreference(FloatingLyricsGlassTintStrengthKey, 0.58f)
-  var glassHighlight by rememberPreference(FloatingLyricsGlassHighlightKey, 0.68f)
+  var syncGlobalGlass by rememberPreference(FloatingLyricsSyncGlobalGlassKey, false)
+  var glassVibrancy by rememberPreference(FloatingLyricsGlassVibrancyKey, 1f)
+  var glassBlurRadiusDp by rememberPreference(FloatingLyricsGlassBlurRadiusKey, 6f)
+  var glassLensHeight by rememberPreference(FloatingLyricsGlassLensHeightKey, 0.5f)
+  var glassLensAmount by rememberPreference(FloatingLyricsGlassLensAmountKey, 0.5f)
+  var glassTintStrength by rememberPreference(FloatingLyricsGlassTintStrengthKey, 0.48f)
+  var glassHighlight by rememberPreference(FloatingLyricsGlassHighlightKey, 0.72f)
   var glassChromatic by rememberPreference(FloatingLyricsGlassChromaticKey, true)
   var glassDepth by rememberPreference(FloatingLyricsGlassDepthKey, true)
   var glassShimmer by rememberPreference(FloatingLyricsGlassShimmerKey, true)
+
+  val globalGlassVibrancy by rememberPreference(LiquidGlassVibrancyKey, 1f)
+  val globalGlassBlur by rememberPreference(LiquidGlassBlurRadiusKey, 8f)
+  val globalGlassLensHeight by rememberPreference(LiquidGlassLensHeightKey, 0.5f)
+  val globalGlassLensAmount by rememberPreference(LiquidGlassLensAmountKey, 0.5f)
+  val globalGlassChromatic by rememberPreference(LiquidGlassChromaticAberrationKey, true)
+  val globalGlassDepth by rememberPreference(LiquidGlassDepthEffectKey, true)
+  val globalGlassOpacity by rememberPreference(LiquidGlassSurfaceOpacityKey, 0.4f)
+
+  val effVibrancy = if (syncGlobalGlass) globalGlassVibrancy.coerceIn(0f, 2f) else glassVibrancy
+  val effBlurDp = if (syncGlobalGlass) globalGlassBlur.coerceIn(0f, 36f) else glassBlurRadiusDp
+  val effLensHeight = if (syncGlobalGlass) globalGlassLensHeight.coerceIn(0f, 1f) else glassLensHeight
+  val effLensAmount = if (syncGlobalGlass) globalGlassLensAmount.coerceIn(0f, 1f) else glassLensAmount
+  val effChromatic = if (syncGlobalGlass) globalGlassChromatic else glassChromatic
+  val effDepth = if (syncGlobalGlass) globalGlassDepth else glassDepth
+  val effBgOpacity = if (syncGlobalGlass) globalGlassOpacity.coerceIn(0f, 1f) else bgOpacity
 
   val style = FloatingLyricsConfig.parseEnum(styleRaw, FloatingLyricsStyle.entries, FloatingLyricsStyle.FLOATING_CARD)
   val visibilityMode = FloatingLyricsConfig.parseEnum(visibilityRaw, FloatingLyricsVisibilityMode.entries, FloatingLyricsVisibilityMode.AUTO_WHEN_MINIMIZED)
@@ -383,7 +414,7 @@ fun FloatingLyricsSettingsScreen(
       showAlbumArt = showAlbumArt,
       wordKaraoke = wordKaraoke,
       textSizeSp = textSizeSp,
-      bgOpacity = bgOpacity,
+      bgOpacity = effBgOpacity,
       cornerRadiusDp = cornerRadiusDp,
       textAlign = textAlign,
       textShadow = textShadow,
@@ -393,7 +424,7 @@ fun FloatingLyricsSettingsScreen(
       customAccentColor = Color(customAccentColor),
       liquidGlassEnabled = liquidGlassEnabled,
       glassHighlight = glassHighlight,
-      glassChromatic = glassChromatic,
+      glassChromatic = effChromatic,
       glassTintStrength = glassTintStrength,
     )
 
@@ -516,108 +547,200 @@ fun FloatingLyricsSettingsScreen(
 
     Spacer(Modifier.height(12.dp))
 
-    // Liquid Glass Optical Controls (reusing Echo Music's AGSL shaders!)
+    // Liquid Glass Optical Controls (reusing Echo Music's AGSL refraction & highlight shaders!)
     Material3SettingsGroup(
       title = "Liquid Glass",
       items =
-        listOf(
-          Material3SettingsItem(
-            customIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null) },
-            title = { Text("Enable Liquid Glass") },
-            description = { Text("Translucent song-themed water surface with AGSL specular rim") },
-            trailingContent = {
-              EchoSwitch(checked = liquidGlassEnabled, onCheckedChange = { liquidGlassEnabled = it })
-            },
-            onClick = { liquidGlassEnabled = !liquidGlassEnabled },
-          ),
-          Material3SettingsItem(
-            customIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
-            title = { Text("Song theme tint blend") },
-            description = {
-              FloatingIntSlider(
-                value = (glassTintStrength * 100f).roundToInt(),
-                range = 0..100,
-                suffix = "%",
-                enabled = liquidGlassEnabled,
-                onCommit = { glassTintStrength = it / 100f },
-              )
-            },
-          ),
-          Material3SettingsItem(
-            customIcon = { Icon(Icons.Rounded.BlurOn, contentDescription = null) },
-            title = { Text("Glass blur (artwork refraction)") },
-            description = {
-              FloatingIntSlider(
-                value = glassBlurRadiusDp.roundToInt(),
-                range = 0..36,
-                suffix = " dp",
-                enabled = liquidGlassEnabled,
-                onCommit = { glassBlurRadiusDp = it.toFloat() },
-              )
-            },
-          ),
-          Material3SettingsItem(
-            customIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
-            title = { Text("Specular highlight & meniscus") },
-            description = {
-              FloatingIntSlider(
-                value = (glassHighlight * 100f).roundToInt(),
-                range = 0..100,
-                suffix = "%",
-                enabled = liquidGlassEnabled,
-                onCommit = { glassHighlight = it / 100f },
-              )
-            },
-          ),
-          Material3SettingsItem(
-            title = { Text("Chromatic prism rim") },
-            description = { Text("Subtle ice-blue & rose dispersion along the glass edge") },
-            trailingContent = {
-              EchoSwitch(
-                checked = glassChromatic,
-                onCheckedChange = { glassChromatic = it },
-                enabled = liquidGlassEnabled,
-              )
-            },
-            onClick = { if (liquidGlassEnabled) glassChromatic = !glassChromatic },
-          ),
-          Material3SettingsItem(
-            title = { Text("Water depth & inner shadow") },
-            description = { Text("Convex droplet shading along bottom rim") },
-            trailingContent = {
-              EchoSwitch(
-                checked = glassDepth,
-                onCheckedChange = { glassDepth = it },
-                enabled = liquidGlassEnabled,
-              )
-            },
-            onClick = { if (liquidGlassEnabled) glassDepth = !glassDepth },
-          ),
-          Material3SettingsItem(
-            title = { Text("Flowing water shimmer") },
-            description = { Text("Gentle caustic light drift that reacts when you drag") },
-            trailingContent = {
-              EchoSwitch(
-                checked = glassShimmer,
-                onCheckedChange = { glassShimmer = it },
-                enabled = liquidGlassEnabled,
-              )
-            },
-            onClick = { if (liquidGlassEnabled) glassShimmer = !glassShimmer },
-          ),
-          Material3SettingsItem(
-            customIcon = { Icon(Icons.Rounded.Sync, contentDescription = null) },
-            title = { Text("Sync with Echo Music Liquid Glass") },
-            description = { Text("Copy blur, opacity, chromatic rim & depth from global Glass settings") },
-            onClick = {
-              scope.launch {
-                FloatingLyricsPreferences.syncWithEchoLiquidGlass(context)
-                Toast.makeText(context, "Synced with global Liquid Glass settings", Toast.LENGTH_SHORT).show()
-              }
-            },
-          ),
-        ),
+        buildList {
+          add(
+            Material3SettingsItem(
+              customIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null) },
+              title = { Text("Enable Liquid Glass") },
+              description = {
+                Text("Real AGSL water-lens refraction, chromatic dispersion & specular rim")
+              },
+              trailingContent = {
+                EchoSwitch(checked = liquidGlassEnabled, onCheckedChange = { liquidGlassEnabled = it })
+              },
+              onClick = { liquidGlassEnabled = !liquidGlassEnabled },
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              customIcon = { Icon(Icons.Rounded.Sync, contentDescription = null) },
+              title = { Text("Sync with Echo Music Liquid Glass") },
+              description = {
+                Text(
+                  if (syncGlobalGlass) {
+                    "Live-linked • Blur ${effBlurDp.roundToInt()} • Lens ${"%.2f".format(effLensHeight)} / ${"%.2f".format(effLensAmount)} • Opacity ${(effBgOpacity * 100f).roundToInt()}%\nTap here to open Liquid Glass (Beta) settings"
+                  } else {
+                    "Tap here to open Liquid Glass (Beta) settings • Toggle switch to live-sync"
+                  },
+                )
+              },
+              trailingContent = {
+                EchoSwitch(
+                  checked = syncGlobalGlass,
+                  enabled = liquidGlassEnabled,
+                  onCheckedChange = { checked ->
+                    if (checked) {
+                      scope.launch {
+                        FloatingLyricsPreferences.syncWithEchoLiquidGlass(context, enableLiveSync = true)
+                        Toast.makeText(context, "Live-linked to Liquid Glass (Beta)", Toast.LENGTH_SHORT).show()
+                      }
+                    } else {
+                      syncGlobalGlass = false
+                    }
+                  },
+                )
+              },
+              onClick = { navController.navigate("settings/appearance/liquidglass") },
+            ),
+          )
+          if (!syncGlobalGlass) {
+            add(
+              Material3SettingsItem(
+                customIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+                title = { Text("Vibrancy") },
+                description = {
+                  FloatingFloatSlider(
+                    value = glassVibrancy,
+                    range = 0f..2f,
+                    step = 0.05f,
+                    label = { "%.2f".format(it) },
+                    onCommit = { glassVibrancy = it },
+                  )
+                },
+              ),
+            )
+            add(
+              Material3SettingsItem(
+                customIcon = { Icon(Icons.Rounded.BlurOn, contentDescription = null) },
+                title = { Text("Blur Radius (0 = crystal clear water)") },
+                description = {
+                  FloatingIntSlider(
+                    value = glassBlurRadiusDp.roundToInt(),
+                    range = 0..36,
+                    suffix = " dp",
+                    enabled = liquidGlassEnabled,
+                    onCommit = { glassBlurRadiusDp = it.toFloat() },
+                  )
+                },
+              ),
+            )
+            add(
+              Material3SettingsItem(
+                customIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null) },
+                title = { Text("Lens Refraction Height") },
+                description = {
+                  FloatingFloatSlider(
+                    value = glassLensHeight,
+                    range = 0f..1f,
+                    step = 0.05f,
+                    label = { "%.2f".format(it) },
+                    onCommit = { glassLensHeight = it },
+                  )
+                },
+              ),
+            )
+            add(
+              Material3SettingsItem(
+                customIcon = { Icon(Icons.Rounded.WaterDrop, contentDescription = null) },
+                title = { Text("Lens Refraction Amount") },
+                description = {
+                  FloatingFloatSlider(
+                    value = glassLensAmount,
+                    range = 0f..1f,
+                    step = 0.05f,
+                    label = { "%.2f".format(it) },
+                    onCommit = { glassLensAmount = it },
+                  )
+                },
+              ),
+            )
+            add(
+              Material3SettingsItem(
+                title = { Text("Chromatic Aberration (prism dispersion)") },
+                description = { Text("7-band RGB rainbow edge refraction on Android 13+") },
+                trailingContent = {
+                  EchoSwitch(
+                    checked = glassChromatic,
+                    onCheckedChange = { glassChromatic = it },
+                    enabled = liquidGlassEnabled,
+                  )
+                },
+                onClick = { if (liquidGlassEnabled) glassChromatic = !glassChromatic },
+              ),
+            )
+            add(
+              Material3SettingsItem(
+                title = { Text("Depth Effect") },
+                description = { Text("Convex water-droplet curvature & bottom inner shading") },
+                trailingContent = {
+                  EchoSwitch(
+                    checked = glassDepth,
+                    onCheckedChange = { glassDepth = it },
+                    enabled = liquidGlassEnabled,
+                  )
+                },
+                onClick = { if (liquidGlassEnabled) glassDepth = !glassDepth },
+              ),
+            )
+          }
+          add(
+            Material3SettingsItem(
+              customIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+              title = { Text("Song theme tint blend") },
+              description = {
+                FloatingIntSlider(
+                  value = (glassTintStrength * 100f).roundToInt(),
+                  range = 0..100,
+                  suffix = "%",
+                  enabled = liquidGlassEnabled,
+                  onCommit = { glassTintStrength = it / 100f },
+                )
+              },
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              customIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+              title = { Text("Specular highlight & meniscus") },
+              description = {
+                FloatingIntSlider(
+                  value = (glassHighlight * 100f).roundToInt(),
+                  range = 0..100,
+                  suffix = "%",
+                  enabled = liquidGlassEnabled,
+                  onCommit = { glassHighlight = it / 100f },
+                )
+              },
+            ),
+          )
+          add(
+            Material3SettingsItem(
+              title = { Text("Flowing water shimmer") },
+              description = { Text("Gentle caustic light drift that reacts when you drag") },
+              trailingContent = {
+                EchoSwitch(
+                  checked = glassShimmer,
+                  onCheckedChange = { glassShimmer = it },
+                  enabled = liquidGlassEnabled,
+                )
+              },
+              onClick = { if (liquidGlassEnabled) glassShimmer = !glassShimmer },
+            ),
+          )
+        },
     )
+    if (liquidGlassEnabled) {
+      Text(
+        text = "Android blocks floating overlays from reading pixels of other apps underneath, so refraction bends the song artwork inside the glass droplet.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+      )
+    }
 
     Spacer(Modifier.height(12.dp))
 
