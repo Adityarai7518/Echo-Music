@@ -1668,6 +1668,14 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
         )
       }
     }
+    echo.music.iad1tya.floatinglyrics.FloatingLyricsManager.attach(
+      context = this,
+      player = player,
+      database = database,
+      lyricsHelper = lyricsHelper,
+      dataStore = dataStore,
+      currentMediaMetadataFlow = currentMediaMetadata,
+    )
     observeFailedLikedAutoDownloads()
     scope.launch {
       dataStore.data
@@ -6536,6 +6544,7 @@ class MusicService : MediaLibraryService(), Player.Listener, PlaybackStatsListen
     } finally {
       fadingLoudnessEnhancer = null
     }
+    echo.music.iad1tya.floatinglyrics.FloatingLyricsManager.detach()
     echo.music.iad1tya.shadowing.ShadowingSessionManager.onVolumeRoutingChanged = null
     screenOffVolumeKeyController?.release()
     screenOffVolumeKeyController = null

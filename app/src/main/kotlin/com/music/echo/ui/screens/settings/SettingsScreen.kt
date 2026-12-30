@@ -286,6 +286,28 @@ fun SettingsScreen(
         ),
       )
     }
+    if (
+      matches(
+        "floating lyrics",
+        "overlay lyrics",
+        "lyrics on top",
+        "capsule",
+        "lyrimuse",
+        "karaoke",
+        "pass-through",
+        "shadowing overlay",
+      )
+    ) {
+      add(
+        Material3SettingsItem(
+          isHighlighted = (highlightKey == "Floating Lyrics"),
+          icon = painterResource(R.drawable.ic_widget_lyrics_pill),
+          title = { Text(stringResource(R.string.floating_lyrics)) },
+          description = { Text(stringResource(R.string.floating_lyrics_subtitle)) },
+          onClick = { navController.navigate("settings/floating_lyrics") },
+        ),
+      )
+    }
   }
 
   val libraryItems = buildList {

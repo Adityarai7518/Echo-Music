@@ -2728,6 +2728,24 @@ fun getAllSearchableSettings(): List<SearchableSetting> {
           "Shadowing Practice",
           "settings/shadowing",
         ),
+        SearchableSetting(
+          "Floating Lyrics",
+          "Display synced lyrics or active Shadowing on top of other apps",
+          "Floating Lyrics",
+          "settings/floating_lyrics",
+        ),
+        SearchableSetting(
+          "Overlay Style & Capsule",
+          "Floating Card, Dynamic-Island Top Capsule, or Minimal transparent text",
+          "Floating Lyrics",
+          "settings/floating_lyrics",
+        ),
+        SearchableSetting(
+          "Touch Pass-Through Lock",
+          "Let taps pass straight through the floating lyrics overlay to apps below",
+          "Floating Lyrics",
+          "settings/floating_lyrics",
+        ),
       )
       .distinctBy { it.title to it.route }
 }

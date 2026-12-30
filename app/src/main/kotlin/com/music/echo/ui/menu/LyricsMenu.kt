@@ -59,6 +59,7 @@ import echo.music.iad1tya.constants.AiProviderKey
 import echo.music.iad1tya.constants.AutoTranslateKey
 import echo.music.iad1tya.constants.DeeplApiKey
 import echo.music.iad1tya.constants.DeeplFormalityKey
+import echo.music.iad1tya.constants.FloatingLyricsEnabledKey
 import echo.music.iad1tya.constants.OpenRouterApiKey
 import echo.music.iad1tya.constants.OpenRouterBaseUrlKey
 import echo.music.iad1tya.constants.OpenRouterModelKey
@@ -99,6 +100,7 @@ fun LyricsMenu(
   val translateLanguage by rememberPreference(TranslateLanguageKey, "en")
   val translateMode by rememberPreference(TranslateModeKey, "Literal")
   var autoTranslate by rememberPreference(AutoTranslateKey, false)
+  var floatingLyricsEnabled by rememberPreference(FloatingLyricsEnabledKey, false)
   val openRouterBaseUrl by
     rememberPreference(OpenRouterBaseUrlKey, "https://openrouter.ai/api/v1/chat/completions")
   val openRouterModel by rememberPreference(OpenRouterModelKey, "openrouter/free")
@@ -487,6 +489,44 @@ fun LyricsMenu(
                 onClick = {
                   onDismiss()
                   onOpenShadowing()
+                },
+              ),
+            )
+
+            add(
+              Material3MenuItemData(
+                title = { Text(stringResource(R.string.floating_lyrics)) },
+                description = { Text(stringResource(R.string.floating_lyrics_subtitle)) },
+                icon = {
+                  Icon(
+                    painter = painterResource(R.drawable.ic_widget_lyrics_pill),
+                    contentDescription = null,
+                  )
+                },
+                onClick = {
+                  val hasPerm =
+                    echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission.canDrawOverlays(context)
+                  if (!floatingLyricsEnabled && !hasPerm) {
+                    echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission
+                      .openOverlayPermissionSettings(context)
+                  } else {
+                    floatingLyricsEnabled = !floatingLyricsEnabled
+                  }
+                },
+                trailingContent = {
+                  EchoSwitch(
+                    checked = floatingLyricsEnabled,
+                    onCheckedChange = { checked ->
+                      val hasPerm =
+                        echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission.canDrawOverlays(context)
+                      if (checked && !hasPerm) {
+                        echo.music.iad1tya.floatinglyrics.FloatingLyricsPermission
+                          .openOverlayPermissionSettings(context)
+                      } else {
+                        floatingLyricsEnabled = checked
+                      }
+                    },
+                  )
                 },
               ),
             )

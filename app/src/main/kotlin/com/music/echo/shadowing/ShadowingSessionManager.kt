@@ -110,6 +110,9 @@ object ShadowingSessionManager {
   private val _state = MutableStateFlow(ShadowingState())
   val state: StateFlow<ShadowingState> = _state.asStateFlow()
 
+  private val _isSessionActive = MutableStateFlow(false)
+  val isSessionActive: StateFlow<Boolean> = _isSessionActive.asStateFlow()
+
   private val _config = MutableStateFlow(ShadowingConfig())
   val config: StateFlow<ShadowingConfig> = _config.asStateFlow()
 
@@ -186,6 +189,7 @@ object ShadowingSessionManager {
     prefetchNextLimit = prefetchLimit.coerceIn(0, 5)
     _showStatusOverlayEnabled.value = showStatusOverlay
     sessionActive = true
+    _isSessionActive.value = true
 
     val vm = ensureVoiceManager(ctx)
     if (localOnnxSpeaker == null) {
@@ -765,6 +769,7 @@ object ShadowingSessionManager {
 
   fun stopSession(keepPlayerRunning: Boolean = false) {
     sessionActive = false
+    _isSessionActive.value = false
     pendingAutoPlayNextSong = false
     explainJob?.cancel()
     prefetchJob?.cancel()

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="floating_lyrics">Floating Lyrics</string>
+    <string name="floating_lyrics_subtitle">Show synced lyrics or active Shadowing on top of other apps</string>
+    <string name="floating_lyrics_channel_name">Floating Lyrics Controls</string>
+    <string name="floating_lyrics_channel_desc">Controls to lock/unlock touch pass-through, hide, or turn off Floating Lyrics</string>
+    <string name="qs_tile_floating_lyrics">Floating Lyrics</string>
+    <string name="floating_lyrics_permission_title">Display over other apps required</string>
+    <string name="floating_lyrics_permission_desc">Allow Echo Music to float lyrics and Shadowing cues above other apps while you multitask.</string>
+    <string name="floating_lyrics_grant_permission">Grant permission</string>
+</resources>
